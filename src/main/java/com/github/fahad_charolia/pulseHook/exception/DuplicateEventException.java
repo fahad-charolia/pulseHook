@@ -1,14 +1,15 @@
 package com.github.fahad_charolia.pulseHook.exception;
 
+import com.github.fahad_charolia.pulseHook.domain.WebhookEvent;
 import lombok.Getter;
 
 @Getter
 public class DuplicateEventException extends RuntimeException {
 
-    private final String existingEventId;
+    private final WebhookEvent webhookEvent;
 
-    public DuplicateEventException(String existingEventId) {
-        super("Event with this idempotency key already exists: " + existingEventId);
-        this.existingEventId = existingEventId;
+    public DuplicateEventException(WebhookEvent webhookEvent) {
+        super("Event with this idempotency key already exists: " + webhookEvent.getEventId());
+        this.webhookEvent = webhookEvent;
     }
 }

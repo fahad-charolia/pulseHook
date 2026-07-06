@@ -3,7 +3,6 @@ package com.github.fahad_charolia.pulseHook.service;
 import com.github.fahad_charolia.pulseHook.domain.Tenant;
 import com.github.fahad_charolia.pulseHook.domain.WebhookEndpoint;
 import com.github.fahad_charolia.pulseHook.dto.RegisterEndpointRequest;
-import com.github.fahad_charolia.pulseHook.dto.RegisterEndpointResponse;
 import com.github.fahad_charolia.pulseHook.exception.ApiException;
 import com.github.fahad_charolia.pulseHook.repository.WebhookEndpointRepository;
 import com.github.fahad_charolia.pulseHook.util.SigningSecretGenerator;
@@ -13,7 +12,6 @@ import lombok.RequiredArgsConstructor;
 import tools.jackson.databind.ObjectMapper;
 
 import java.util.List;
-import java.util.Map;
 
 @RequiredArgsConstructor
 public class EndpointService {
@@ -41,7 +39,7 @@ public class EndpointService {
         // Build retry policy JSON
         RegisterEndpointRequest.RetryPolicyDto retryPolicyDto =
                 request.getRetryPolicy() != null ? request.getRetryPolicy() : new RegisterEndpointRequest.RetryPolicyDto();
-        webhookEndpoint.setRetryPolicy(objectMapper.writeValueAsString(retryPolicyDto));
+        webhookEndpoint.setRetryPolicy(objectMapper.valueToTree(retryPolicyDto));
 
         return webhookEndpointRepository.save(webhookEndpoint);
     }

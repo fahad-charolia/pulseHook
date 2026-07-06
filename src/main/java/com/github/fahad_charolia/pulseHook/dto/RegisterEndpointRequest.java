@@ -30,12 +30,6 @@ public class RegisterEndpointRequest {
 
         @NotNull(message = "Backoff strategy is required")
         @JsonProperty("backoff")
-        private BackoffStrategy backoff = BackoffStrategy.exponential;
-    }
-
-    public enum BackoffStrategy {
-        exponential,
-        linear,
-        fixed
+        private BackoffStrategy backoff = BackoffStrategy.EXPONENTIAL;
     }
 }

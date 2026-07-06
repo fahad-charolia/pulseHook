@@ -1,8 +1,41 @@
 spring:
   application:
     name: pusleHook
+  kafka:
+    bootstrap-servers: localhost:9092
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JacksonJsonSerializer
+      properties:
+        enable.idempotence: true
+        acks: all
+        retries: 3
+        linger.ms: 5
+    consumer:
+      group-id: delivery-workers
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.springframework.kafka.support.serializer.JacksonJsonDeserializer
+      auto-offset-reset: latest
+      enabled-auto-commit: false
+      properties:
+        spring.json.trusted.packages: "com.github.fahad_charolia.pulseHook.messaging"
+    listener:
+      ack-mode: MANUAL_IMMEDIATE
+      concurrency: 3
 
 server:
   servlet:
     context-path: /api
   port: 8080
+
+scheduling:
+  enabled: true
+
+pulseHook:
+  kafka:
+    topic: webhook-events
+    dlq-topic:  webhook-events.DLQ
+  delivery:
+    max-attempts: 5
+    connect-timeout: 5000
+    read-timeout: 10000

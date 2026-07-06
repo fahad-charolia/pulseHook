@@ -1,15 +1,8 @@
 package com.github.fahad_charolia.pulseHook.domain;
 
+import com.github.fahad_charolia.pulseHook.util.JsonNodeConverter;
 import io.hypersistence.utils.hibernate.type.json.JsonBinaryType;
-import jakarta.persistence.Entity;
-import jakarta.persistence.Table;
-import jakarta.persistence.Id;
-import jakarta.persistence.Column;
-import jakarta.persistence.ManyToOne;
-import jakarta.persistence.JoinColumn;
-import jakarta.persistence.FetchType;
-import jakarta.persistence.OneToMany;
-import jakarta.persistence.CascadeType;
+import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -17,6 +10,7 @@ import lombok.Setter;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.annotations.Type;
 import org.hibernate.type.SqlTypes;
+import tools.jackson.databind.JsonNode;
 
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
@@ -53,7 +47,8 @@ public class WebhookEndpoint {
 
     @Column(name = "retry_policy", nullable = false, columnDefinition = "jsonb")
     @Type(JsonBinaryType.class)
-    private String retryPolicy;
+    @Convert(converter = JsonNodeConverter.class)
+    private JsonNode retryPolicy;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private OffsetDateTime createdAt;

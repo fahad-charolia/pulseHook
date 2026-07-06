@@ -1,5 +1,6 @@
 package com.github.fahad_charolia.pulseHook.exception;
 
+import com.github.fahad_charolia.pulseHook.dto.PublishEventResponse;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.extern.slf4j.Slf4j;
@@ -39,6 +40,15 @@ public class GlobalExceptionHandler {
         return ResponseEntity
                 .status(ex.getHttpStatus())
                 .body(new ErrorResponse(ex.getCode(), ex.getMessage(), null));
+    }
+
+    // Redis-down fallback: DB constraint caught the duplicate.
+    // Return 200 (not an error) with the original event_id — same as the
+    // normal idempotency path, just via a different detection mechanism.
+    @ExceptionHandler(DuplicateEventException.class)
+    @ResponseStatus(HttpStatus.OK)
+    public PublishEventResponse handleDuplicateEvent(DuplicateEventException ex) {
+        return PublishEventResponse.duplicate(ex.getWebhookEvent());
     }
 
     // Catch-all for unexpected server errors
