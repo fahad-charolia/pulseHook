@@ -1,0 +1,111 @@
+name: "pulse-hook"                                                        # Name of the Docker Compose project. Used as a prefix for containers, networks, and volumes.
+
+services:                                                                 # List of containers (services) that make up the PulseHook application.
+
+  pulsehook:                                                              # Main PulseHook application container.
+    build:                                                                # Build a Docker image locally instead of downloading one from a registry.
+      context: ..                                                         # Send the current project directory to Docker as the build context.
+      dockerfile: Dockerfile                                              # Use the Dockerfile in the context to build the PulseHook image.
+    ports:
+      - "8080:8080"                                                       # Binds internal port 8080 (where Spring Boot listens) to your physical computer's port 8080 so we can fire runtime HTTP POST requests to http://localhost:8080/api/v1/events
+    environment:
+        SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/pulsehook  # JDBC URL for connecting to the PostgreSQL database container.
+        SPRING_DATASOURCE_USERNAME: pulsehook                             # Database username for Spring Boot to connect to PostgreSQL.
+        SPRING_DATASOURCE_PASSWORD: pulsehook                             # Database password for Spring Boot to connect to PostgreSQL.
+        SPRING_REDIS_HOST: redis                                          # Hostname of the Redis container for caching and rate limiting.
+        SPRING_REDIS_PORT: 6379                                           # Port of the Redis container for caching and rate limiting.
+        SPRING_KAFKA_BOOTSTRAP_SERVERS: kafka:29092                       # Kafka bootstrap server for event streaming (internal network port).
+        KAFKA_BROKER_ID: 1                                                # Broker ID for Kafka instance.
+
+  postgres:                                                               # PostgreSQL database used by PulseHook.
+    image: postgres:17-alpine                                             # Official PostgreSQL 17 image based on Alpine Linux (smaller image size).
+    environment:                                                          # Environment variables passed to the PostgreSQL container during startup.
+      POSTGRES_DB: pulsehook                                              # Automatically create a database named "pulsehook".
+      POSTGRES_USER: pulsehook                                            # Create a database user named "pulsehook".
+      POSTGRES_PASSWORD: pulsehook                                        # Password for the above database user.
+    ports:
+      - "5432:5432"                                                       # Expose PostgreSQL container (postgres) port on localhost:5432 so tools like IntelliJ, psql, or DBeaver can connect.
+    volumes:
+      - postgres-data:/var/lib/postgresql/data                            # Persist database data across container restarts. Without this, all data is lost when the container stops.
+    healthcheck:                                                          # Periodically check whether PostgreSQL is ready to accept connections.
+      test: ["CMD-SHELL", "pg_isready -U pulsehook"]                      # Run PostgreSQL's readiness check command inside the container.
+      interval: 5s                                                        # Execute the health check every 5 seconds.
+      timeout: 5s                                                         # Mark the check as failed if it doesn't complete within 5 seconds.
+      retries: 5                                                          # Mark the container as unhealthy after 5 consecutive failures.
+
+  redis:                                                                  # Redis instance used for caching, rate limiting, distributed locks, etc.
+    image: redis:7-alpine                                                 # Official Redis 7 image based on Alpine Linux.
+    ports:
+      - "6379:6379"                                                       # Expose Redis container (redis) port on localhost:6379 for local development and debugging.
+    volumes:
+      - redis-data:/data                                                  # Persist Redis data (RDB snapshots) across container restarts. Enables Redis persistence via AOF or RDB.
+    healthcheck:                                                          # Periodically verify that Redis is responding.
+      test: ["CMD", "redis-cli", "ping"]                                  # Send a PING command; Redis should reply with PONG.
+      interval: 5s                                                        # Execute the health check every 5 seconds.
+      timeout: 5s                                                         # Wait up to 5 seconds before considering the check failed.
+      retries: 5                                                          # Mark the container as unhealthy after 5 consecutive failures.
+
+  zookeeper:                                                              # Apache ZooKeeper: Kafka's coordination service for broker management and leader election.
+    image: confluentinc/cp-zookeeper:7.5.0                                # Confluent Platform Zookeeper image (compatible with Apache Kafka 7.5).
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181                                         # Port Zookeeper listens on for client connections.
+      ZOOKEEPER_INIT_LIMIT: 5                                             # Initial timeout for followers to connect to the leader.
+      ZOOKEEPER_SYNC_LIMIT: 2                                             # How many ticks can elapse before a follower is deemed out of sync.
+    ports:
+      - "2181:2181"                                                       # Expose Zookeeper for local debugging (optional, only needed if you debug Zookeeper directly).
+    volumes:
+      - zookeeper-data:/var/lib/zookeeper/data                            # Persist Zookeeper's state across restarts for cluster recovery and metadata consistency.
+
+  kafka:                                                                  # Apache Kafka: Distributed event streaming platform used to durably publish webhook events.
+    image: confluentinc/cp-kafka:7.5.0                                    # Confluent Platform Kafka image.
+    depends_on:
+      zookeeper:                                                          # Kafka requires Zookeeper for coordination and leader election.
+        condition: service_started
+    environment:
+      KAFKA_BROKER_ID: 1                                                  # Unique identifier for this broker in the Kafka cluster.
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181                             # Kafka connects to Zookeeper at this address for cluster coordination.
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:29092,PLAINTEXT_HOST://localhost:9092  # Internal (29092) and external (9092) bootstrap addresses.
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT  # Maps listener names to security protocols.
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT                         # Brokers use PLAINTEXT protocol to communicate with each other.
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1                           # Single-broker cluster: replication factor 1. (Increase for multi-broker production clusters.)
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: 'true'                             # Automatically create topics when a producer sends events to a non-existent topic.
+      KAFKA_LOG_RETENTION_HOURS: 168                                      # Retain event logs for 7 days before automatic cleanup (adjust based on requirements).
+    ports:
+      - "9092:9092"                                                       # Expose Kafka broker on localhost:9092 for external clients (e.g., local producers/consumers for testing).
+      - "29092:29092"                                                     # Expose Kafka broker on kafka:29092 for internal Docker network communication.
+    volumes:
+      - kafka-data:/var/lib/kafka/data                                    # Persist Kafka broker logs and partition data across container restarts to prevent event loss.
+    healthcheck:                                                          # Periodically check whether Kafka broker is ready.
+      test: ["CMD", "kafka-broker-api-versions.sh", "--bootstrap-server", "kafka:29092"]  # Run Kafka's API version check command.
+      interval: 10s                                                       # Execute the health check every 10 seconds.
+      timeout: 10s                                                        # Wait up to 10 seconds before considering the check failed.
+      retries: 5                                                          # Mark the container as unhealthy after 5 consecutive failures.
+
+  prometheus:                                                             # Prometheus used to pull and capture metric
+    image: prom/prometheus:latest                                         # Use official Prometheus image to pull metric scraping engine
+    ports:
+      - "9090:9090"                                                       # Maps port 9090 from inside the container to port 9090 on your host machine (Prometheus by default uses port 9090)
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml                   # Mount ./docker/prometheus.yml into /etc/prometheus/prometheus.yml of the container, out it would use th default configuration at the target location
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"                    # Tells prometheus to use the config file
+      - "--storage.tsdb.retention.time=7d"                                # Retention period for the metric, old metrics are deleted automatically to conserve disk space
+
+  grafana:                                                                # Grafana is a frontend visualization layer that does not store data natively but connects to Prometheus to render interactive dashboards and manage alert notifications through a unified UI
+    image: grafana/grafana:latest                                         # Pulls the official Grafana visualization engine image from Docker Hub
+    ports:
+      - "3000:3000"                                                       # Grafana by default runs on 3000, maps containers 3000 port to host machines 3000 port
+    environment:
+      - GF_SECURITY_ADMIN_PASSWORD=pulsehook                              # Overrides initial administrative password for user 'admin'
+      - GF_USERS_ALLOW_SIGN_UP=false                                      # Disable public open registration to lock down access Control
+    volumes:
+      - grafana-data:/var/lib/grafana                                     # Persist Grafana's internal database (users, dashboards, alert rules,preferences, etc.) outside the container. Without this volume, all Grafana data would be lost whenever the container is recreated
+      - ./grafana/dashboards:/etc/grafana/provisioning/dashboards         # Mount dashboard provisioning files from the project into the container. Grafana scans this directory on startup and automatically imports dashboards, allowing them to be version-controlled in Git instead of being created manually through the UI.
+      - ./grafana/datasources:/etc/grafana/provisioning/datasources       # Automatically registers your Prometheus container instance as a system datasource so users don't have to configure it manually in the UI
+
+volumes:
+  postgres-data:                                                          # Named volume for PostgreSQL data persistence.
+  redis-data:                                                             # Named volume for Redis data persistence (RDB snapshots).
+  zookeeper-data:                                                         # Named volume for Zookeeper state persistence.
+  kafka-data:                                                             # Named volume for Kafka broker logs and partition data persistence.
+  grafana-data:

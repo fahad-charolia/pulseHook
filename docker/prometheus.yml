@@ -1,0 +1,8 @@
+global:
+  scrape_interval: 15s                                      # The polling window interval. Determines how often Prometheus sends an HTTP pull request to your microservice targets to collect new telemetry records
+
+scrape_configs:                                             # List of applications Prometheus should monitor, it could be Spring boot, Redis exporter, Kafka exporter, etc.; each one is a job
+  - job_name: pulsehook                                     # Label for the job, useful while querying
+    static_configs:                                         # Manually configure targets
+      - targets: ['pulsehook:8080']                         # Target host, can also host.docker.internal:8080 to bridge between host machine and prometheus docker container, if target application is not in docker container
+    metrics_path: /actuator/prometheus                      # Prometheus asks targetHost/actuator/prometheus for metrics data

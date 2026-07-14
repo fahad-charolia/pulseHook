@@ -1,0 +1,27 @@
+spring:
+  jpa:
+    show-sql: false          # keep test output clean
+    hibernate:
+      ddl-auto: validate     # Liquibase owns schema — Hibernate only validates
+
+  kafka:
+    producer:
+      properties:
+        enable.idempotence: true
+    consumer:
+      auto-offset-reset: earliest  # read from beginning in tests
+
+resilience4j:
+  circuitbreaker:
+    configs:
+      default:
+        wait-duration-in-open-state:                  2s   # 2s in tests, not 60s
+        minimum-number-of-calls:                      3
+        sliding-window-size:                          5
+
+logging:
+  level:
+    com.github.fahad_charolia.pulseHook: INFO
+    org.springframework.kafka:           WARN
+    org.testcontainers:                  WARN
+    com.github.dockerjava:               WARN

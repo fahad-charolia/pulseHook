@@ -1,0 +1,22 @@
+# This compose file is for CI / running integration tests in Docker.
+# It does NOT start the app — it builds and tests inside the maven container.
+# Usage: docker compose -f docker/docker-compose.ci.yml up --abort-on-container-exit
+
+services:
+
+  maven:
+    image: maven:3.9.16-eclipse-temurin-21-alpine
+    working_dir: /app
+    volumes:
+      - ..:/app                                                             # mount entire project
+      - maven-cache:/root/.m2                                               # persist downloaded dependencies
+      - /var/run/docker.sock:/var/run/docker.sock                           # Testcontainers needs Docker socket
+    environment:
+      - DOCKER_HOST=unix:///var/run/docker.sock                             # Tell Testcontainers to use the host Docker daemon
+      - TESTCONTAINERS_RYUK_DISABLED=true                                   # Disable Testcontainers Ryuk reaper to avoid permission issues in some CI
+    command: mvn verify -B -q                                               # -B = batch mode (no ANSI), runs unit + integration tests
+    depends_on: []                                                          # No dependencies — Testcontainers manages its own containers
+
+volumes:
+  maven-cache:
+    name: pulsehook-maven-cache  # named so it persists across docker compose runs

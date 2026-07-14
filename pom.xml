@@ -44,11 +44,15 @@
 		<spring-redis.version>4.1.0</spring-redis.version>
 		<spring-actuator.version>4.1.0</spring-actuator.version>
 		<resillience4j-springBoot3.version>2.3.0</resillience4j-springBoot3.version>
+		<resillience4j-micrometer.version>2.3.0</resillience4j-micrometer.version>
 		<micrometer-registry-prometheus.version>1.16.5</micrometer-registry-prometheus.version>
 		<hibernate-types-version>3.15.4</hibernate-types-version>
 		<spring-security-crypto.version>7.1.0</spring-security-crypto.version>
 		<testcontainers.version>2.0.5</testcontainers.version>
 		<testcontainers-postgresql.version>2.0.5</testcontainers-postgresql.version>
+		<testcontainers-kafka.version>2.0.5</testcontainers-kafka.version>
+		<wiremock-standalone.version>3.13.2</wiremock-standalone.version>
+		<testcontainers-wiremock.version>1.0-alpha-15</testcontainers-wiremock.version>
 	</properties>
 
 	<dependencies>
@@ -91,6 +95,11 @@
 			<groupId>io.github.resilience4j</groupId>
 			<artifactId>resilience4j-spring-boot3</artifactId>
 			<version>${resillience4j-springBoot3.version}</version>
+		</dependency>
+		<dependency>
+			<groupId>io.github.resilience4j</groupId>
+			<artifactId>resilience4j-micrometer</artifactId>
+			<version>${resillience4j-micrometer.version}</version>
 		</dependency>
 		<dependency>
 			<groupId>io.micrometer</groupId>
@@ -144,10 +153,68 @@
 			<version>${testcontainers-postgresql.version}</version>
 			<scope>test</scope>
 		</dependency>
+		<dependency>
+			<groupId>org.testcontainers</groupId>
+			<artifactId>testcontainers-kafka</artifactId>
+			<version>${testcontainers-kafka.version}</version>
+			<scope>test</scope>
+		</dependency>
+		<dependency>
+			<groupId>org.wiremock</groupId>
+			<artifactId>wiremock-standalone</artifactId>
+			<version>${wiremock-standalone.version}</version>
+			<scope>test</scope>
+		</dependency>
+		<dependency>
+			<groupId>org.wiremock.integrations.testcontainers</groupId>
+			<artifactId>wiremock-testcontainers-module</artifactId>
+			<version>${testcontainers-wiremock.version}</version>
+			<scope>test</scope>
+		</dependency>
 	</dependencies>
 
 	<build>
 		<plugins>
+			<plugin>
+				<groupId>org.apache.maven.plugins</groupId>
+				<artifactId>maven-surefire-plugin</artifactId>
+				<version>3.5.4</version>
+				<configuration>
+					<includes>
+						<include>**/*Test.java</include>
+					</includes>
+					<excludes>
+						<exclude>**/*IT.java</exclude>
+					</excludes>
+					<!-- Fail build if no unit tests found -->
+					<failIfNoTests>false</failIfNoTests>
+				</configuration>
+			</plugin>
+			<plugin>
+				<groupId>org.apache.maven.plugins</groupId>
+				<artifactId>maven-failsafe-plugin</artifactId>
+				<version>3.5.4</version>
+				<configuration>
+					<includes>
+						<include>**/*IT.java</include>
+					</includes>
+					<excludes>
+						<exclude>**/*Test.java</exclude>
+					</excludes>
+					<!-- Ensures IT failures actually fail the build -->
+					<failIfNoTests>false</failIfNoTests>
+				</configuration>
+				<executions>
+					<execution>
+						<goals>
+							<!-- integration-test: runs the IT classes -->
+							<goal>integration-test</goal>
+							<!-- verify: checks if any IT failed and fails the build -->
+							<goal>verify</goal>
+						</goals>
+					</execution>
+				</executions>
+			</plugin>
 			<plugin>
 				<groupId>org.springframework.boot</groupId>
 				<artifactId>spring-boot-maven-plugin</artifactId>

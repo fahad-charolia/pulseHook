@@ -1,7 +1,7 @@
 package com.github.fahad_charolia.pulseHook.security;
 
-import com.github.fahad_charolia.pulseHook.domain.Tenant;
-import com.github.fahad_charolia.pulseHook.repository.TenantRepository;
+import com.github.fahad_charolia.pulseHook.tenant.domain.Tenant;
+import com.github.fahad_charolia.pulseHook.tenant.repository.TenantRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;

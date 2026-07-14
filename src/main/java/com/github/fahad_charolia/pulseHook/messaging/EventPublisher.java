@@ -1,8 +1,8 @@
 package com.github.fahad_charolia.pulseHook.messaging;
 
-import com.github.fahad_charolia.pulseHook.domain.WebhookEvent;
-import com.github.fahad_charolia.pulseHook.domain.enums.EventStatus;
-import com.github.fahad_charolia.pulseHook.repository.WebhookEventRepository;
+import com.github.fahad_charolia.pulseHook.event.domain.WebhookEvent;
+import com.github.fahad_charolia.pulseHook.event.domain.enums.EventStatus;
+import com.github.fahad_charolia.pulseHook.event.repository.WebhookEventRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.kafka.core.KafkaTemplate;
@@ -14,8 +14,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Slf4j
 public class EventPublisher {
 
-    private static final String TOPIC = "webhook-events";
-    private static final String DLQ_TOPIC = "webhook-events.DLQ";
+    public static final String TOPIC = "webhook-events";
+    public static final String DLQ_TOPIC = "webhook-events.DLQ";
 
     private final KafkaTemplate<String, WebhookEventMessage> kafkaTemplate;
     private final WebhookEventRepository eventRepository;
@@ -24,8 +24,8 @@ public class EventPublisher {
     // Publish a new event (attempt #1) or a retry (attempt #N).
     // Partition key = tenant_id → all events for the same tenant land on the same
     // partition → delivery ordering is preserved per tenant.
-    public void publishEvent(WebhookEvent event, int attemptNumber) {
-        WebhookEventMessage eventMessage = WebhookEventMessage.from(event, attemptNumber);
+    public void publishEvent(WebhookEvent event, int attemptNumber, String endpointId) {
+        WebhookEventMessage eventMessage = WebhookEventMessage.from(event, attemptNumber, endpointId);
 
         kafkaTemplate.send(TOPIC, eventMessage.getTenantId(), eventMessage)
                 .whenComplete((result, ex) -> {
