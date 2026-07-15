@@ -26,7 +26,7 @@ public class DeliveryAttemptService {
     private final EntityManager entityManager;
 
     public List<DeliveryAttempt> getAttempts(String eventId){
-        return attemptRepository.findByEventIdOrderByAttemptNumberAsc(eventId);
+        return attemptRepository.findByEventEventIdOrderByAttemptNumberAsc(eventId);
     }
 
     // Record a completed attempt (success or failure, no scheduled retry)

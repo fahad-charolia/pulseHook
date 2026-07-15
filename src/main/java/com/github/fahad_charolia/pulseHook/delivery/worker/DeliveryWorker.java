@@ -105,7 +105,7 @@ public class DeliveryWorker {
             // the original delivery and this retry. If deactivated, return empty
             // so we don't deliver to a removed endpoint.
             return endpointRepository
-                    .findByEndpointIdAndTenantIdAndIsActiveTrue(message.getTargetEndpointId(), tenantId)
+                    .findByEndpointIdAndTenantTenantIdAndIsActiveTrue(message.getTargetEndpointId(), tenantId)
                     .map(List::of)
                     .orElseGet(() -> {
                         log.warn("Retry target endpoint={} not found or deactivated, skipping", message.getTargetEndpointId());
@@ -114,7 +114,7 @@ public class DeliveryWorker {
         }
 
         // First delivery — fan-out to all active endpoints subscribed to this event_type.
-        return endpointRepository.findByTenantIdAndIsActiveTrue(tenantId)
+        return endpointRepository.findByTenantTenantIdAndIsActiveTrue(tenantId)
                 .stream()
                 .filter(ep -> ep.getEventTypes().contains(message.getEventType()))
                 .toList();
@@ -131,7 +131,7 @@ public class DeliveryWorker {
         // but crashed before committing the offset, Kafka will redeliver the message.
         // The SUCCESS row in delivery_attempts means we skip and return true,
         // so the event is eventually marked DELIVERED without double-delivering.
-        if (attemptRepository.existsByEventIdAndEndpointIdAndStatus(eventId, endpoint.getEndpointId(), DeliveryAttemptStatus.SUCCESS)) {
+        if (attemptRepository.existsByEventEventIdAndEndpointEndpointIdAndStatus(eventId, endpoint.getEndpointId(), DeliveryAttemptStatus.SUCCESS)) {
             log.info("Skipping already-delivered endpoint={} event={}", endpoint.getEndpointId(), eventId);
             return true;
         }

@@ -48,7 +48,7 @@ class DeliveryWorkerIT extends BaseIntegrationTest {
         String eventId = (String) res.getBody().get("event_id");
 
         Awaitility.await().atMost(10, SECONDS).untilAsserted(() -> {
-            List<DeliveryAttempt> attempts = attemptRepository.findByEventId(eventId);
+            List<DeliveryAttempt> attempts = attemptRepository.findByEventEventId(eventId);
             assertThat(attempts).hasSize(1);
             assertThat(attempts.getFirst().getStatus()).isEqualTo(DeliveryAttemptStatus.SUCCESS);
             assertThat(attempts.getFirst().getHttpStatusCode()).isEqualTo(200);
@@ -101,7 +101,7 @@ class DeliveryWorkerIT extends BaseIntegrationTest {
         String eventId = (String) res.getBody().get("event_id");
 
         Awaitility.await().atMost(10, SECONDS).untilAsserted(() -> {
-            List<DeliveryAttempt> attempts = attemptRepository.findByEventId(eventId);
+            List<DeliveryAttempt> attempts = attemptRepository.findByEventEventId(eventId);
             assertThat(attempts).hasSize(1);
             assertThat(attempts.getFirst().getStatus()).isEqualTo(DeliveryAttemptStatus.FAILED);
             assertThat(attempts.getFirst().getHttpStatusCode()).isEqualTo(500);
@@ -130,7 +130,7 @@ class DeliveryWorkerIT extends BaseIntegrationTest {
         String eventId = (String) res.getBody().get("event_id");
 
         Awaitility.await().atMost(10, SECONDS).untilAsserted(() -> {
-            List<DeliveryAttempt> attempts = attemptRepository.findByEventId(eventId);
+            List<DeliveryAttempt> attempts = attemptRepository.findByEventEventId(eventId);
             assertThat(attempts).hasSize(1);
             assertThat(attempts.getFirst().getStatus()).isEqualTo(DeliveryAttemptStatus.FAILED);
             assertThat(attempts.getFirst().getNextRetryAt()).isNull(); // no retry

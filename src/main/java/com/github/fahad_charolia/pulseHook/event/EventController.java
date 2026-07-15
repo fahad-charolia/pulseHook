@@ -15,7 +15,8 @@ import com.github.fahad_charolia.pulseHook.event.dto.PublishEventRequest;
 import com.github.fahad_charolia.pulseHook.tenant.domain.Tenant;
 
 
-@RestController(value = "/events")
+@RestController
+@RequestMapping("/events")
 @RequiredArgsConstructor
 public class EventController {
 

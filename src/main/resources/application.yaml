@@ -38,6 +38,8 @@ scheduling:
   enabled: true
 
 pulseHook:
+  admin:
+    token: ${PULSEHOOK_ADMIN_TOKEN}
   kafka:
     topic: webhook-events
     dlq-topic: webhook-events.DLQ

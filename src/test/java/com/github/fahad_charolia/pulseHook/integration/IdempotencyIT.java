@@ -49,7 +49,7 @@ class IdempotencyIT extends BaseIntegrationTest {
         assertThat(second.getBody().get("duplicate")).isEqualTo(true);
 
         // Only one event in DB — not two
-        assertThat(eventRepository.findByTenantIdAndIdempotencyKey(testTenant.getTenantId(), key)).isPresent();
+        assertThat(eventRepository.findByTenantTenantIdAndIdempotencyKey(testTenant.getTenantId(), key)).isPresent();
         assertThat(eventRepository.count()).isEqualTo(1);
     }
 

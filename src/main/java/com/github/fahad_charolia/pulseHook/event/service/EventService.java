@@ -78,7 +78,7 @@ public class EventService {
                 // constraint caught a duplicate that Redis missed.
                 // Re-query to get the original event_id and return it as a clean 200.
                 WebhookEvent existingEvent = eventRepository
-                        .findByTenantIdAndIdempotencyKey(tenant.getTenantId(), eventRequest.getIdempotencyKey())
+                        .findByTenantTenantIdAndIdempotencyKey(tenant.getTenantId(), eventRequest.getIdempotencyKey())
                         .orElseThrow(() -> ex);
                 log.warn("Redis miss — DB constraint caught duplicate. tenant={} idem_key={} existing_event_id={}", tenant.getTenantId(), eventRequest.getIdempotencyKey(), existingEvent.getEventId());
                 throw new DuplicateEventException(existingEvent);
@@ -99,18 +99,18 @@ public class EventService {
     }
 
     public WebhookEvent getEventById(Tenant tenant, String eventId) {
-        return eventRepository.findByEventIdAndTenantId(eventId, tenant.getTenantId())
+        return eventRepository.findByEventIdAndTenantTenantId(eventId, tenant.getTenantId())
                 .orElseThrow(() -> new ApiException("NOT_FOUND", "Event not found", 404));
     }
 
     public Page<WebhookEvent> getEventsByTenantAndStatus(Tenant tenant, EventStatus status, int page, int size){
         String tenantId = tenant.getTenantId();
-        return eventRepository.findByTenantIdAndStatus(tenantId, status, PageRequest.of(page, size, Sort.by("createdAt").descending()));
+        return eventRepository.findByTenantTenantIdAndStatus(tenantId, status, PageRequest.of(page, size, Sort.by("createdAt").descending()));
     }
 
     public boolean checkEventBelongsToTenant(String eventId, Tenant tenant) {
         String tenantId = tenant.getTenantId();
-        return eventRepository.existsByTenantIdAndEventId(tenantId, eventId);
+        return eventRepository.existsByTenantTenantIdAndEventId(tenantId, eventId);
     }
 
     private boolean isUniqueConstraintViolation(DataIntegrityViolationException ex) {

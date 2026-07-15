@@ -17,24 +17,24 @@ import java.util.Optional;
 @Repository
 public interface WebhookEventRepository extends JpaRepository<WebhookEvent, String> {
 
-    Optional<WebhookEvent> findByEventIdAndTenantId(String eventId, String tenantId);
+    Optional<WebhookEvent> findByEventIdAndTenantTenantId(String eventId, String tenantId);
 
-    Optional<WebhookEvent> findByTenantIdAndIdempotencyKey(String tenantId, String idempotencyKey);
+    Optional<WebhookEvent> findByTenantTenantIdAndIdempotencyKey(String tenantId, String idempotencyKey);
 
-    boolean existsByTenantIdAndEventId(String tenantId, String eventId);
+    boolean existsByTenantTenantIdAndEventId(String tenantId, String eventId);
 
-    Page<WebhookEvent> findByTenantIdAndStatus(String tenantId, EventStatus status, Pageable pageable);
+    Page<WebhookEvent> findByTenantTenantIdAndStatus(String tenantId, EventStatus status, Pageable pageable);
 
     long countByStatus(EventStatus status);
 
     // Case 1: PENDING, zero attempt rows → first publish never confirmed
     @Query("""
     SELECT e FROM WebhookEvent e
-    WHERE e.status = ('PENDING', 'FAILED')
+    WHERE e.status IN ('PENDING', 'FAILED')
       AND e.createdAt < :cutoff
       AND NOT EXISTS (
           SELECT 1 FROM DeliveryAttempt a
-          WHERE a.eventId = e.eventId
+          WHERE a.event.eventId = e.eventId
       )
     """)
     List<WebhookEvent> findNeverDeliveredEvents(OffsetDateTime cutoff, Pageable pageable);
@@ -43,15 +43,15 @@ public interface WebhookEventRepository extends JpaRepository<WebhookEvent, Stri
     //   → retry republish failed or scheduler crashed mid-flight
     @Query("""
     SELECT DISTINCT e FROM WebhookEvent e
-    WHERE e.status = ('PENDING', 'FAILED')
+    WHERE e.status IN ('PENDING', 'FAILED')
       AND e.createdAt < :cutoff
       AND EXISTS (
           SELECT 1 FROM DeliveryAttempt a
-          WHERE a.eventId = e.eventId
+          WHERE a.event.eventId = e.eventId
       )
       AND NOT EXISTS (
           SELECT 1 FROM DeliveryAttempt a2
-          WHERE a2.eventId    = e.eventId
+          WHERE a2.event.eventId    = e.eventId
             AND a2.nextRetryAt IS NOT NULL
             AND a2.nextRetryAt > :now
       )
@@ -59,9 +59,9 @@ public interface WebhookEventRepository extends JpaRepository<WebhookEvent, Stri
     List<WebhookEvent> findStuckRetryingEvents(OffsetDateTime cutoff, OffsetDateTime now, Pageable pageable);
 
     @Query("""
-    SELECT e.tenantId, COUNT(e) FROM WebhookEvent e
+    SELECT e.tenant.tenantId, COUNT(e) FROM WebhookEvent e
     WHERE e.status IN ('PENDING', 'FAILED')
-    GROUP BY e.tenantId
+    GROUP BY e.tenant.tenantId
     """)
     Map<String, Long> countPendingByTenant();
 

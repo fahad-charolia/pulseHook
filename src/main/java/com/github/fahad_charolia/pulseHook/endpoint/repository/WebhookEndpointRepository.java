@@ -13,12 +13,12 @@ public interface WebhookEndpointRepository extends JpaRepository<WebhookEndpoint
 
     boolean existsByTenantAndUrl(Tenant tenant, String url);
 
-    Optional<WebhookEndpoint> findByEndpointIdAndTenantId(String endpointId, String tenantId);
+    Optional<WebhookEndpoint> findByEndpointIdAndTenantTenantId(String endpointId, String tenantId);
 
-    Optional<WebhookEndpoint> findByEndpointIdAndTenantIdAndIsActiveTrue(String endpointId, String tenantId);
+    Optional<WebhookEndpoint> findByEndpointIdAndTenantTenantIdAndIsActiveTrue(String endpointId, String tenantId);
 
-    List<WebhookEndpoint> findByTenantIdAndIsActiveTrue(String tenantId);
+    List<WebhookEndpoint> findByTenantTenantIdAndIsActiveTrue(String tenantId);
 
-    boolean existsByEndpointIdAndTenantId(String endpointId, String tenantId);
+    boolean existsByEndpointIdAndTenantTenantId(String endpointId, String tenantId);
 
 }

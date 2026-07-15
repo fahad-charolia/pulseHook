@@ -61,7 +61,7 @@ class RetrySchedulerIT extends BaseIntegrationTest {
         // Attempt 2 succeeds.
         // Wait up to 40s covering: delivery + retry scheduler tick
         Awaitility.await().atMost(40, SECONDS).untilAsserted(() -> {
-            var attempts = attemptRepository.findByEventIdOrderByAttemptNumberAsc(eventId);
+            var attempts = attemptRepository.findByEventEventIdOrderByAttemptNumberAsc(eventId);
             assertThat(attempts).hasSize(2);
             assertThat(attempts.get(0).getStatus()).isEqualTo(DeliveryAttemptStatus.SUCCESS);
             assertThat(attempts.get(1).getStatus()).isEqualTo(DeliveryAttemptStatus.SUCCESS);

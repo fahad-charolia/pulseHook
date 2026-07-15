@@ -15,6 +15,7 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 public class WebConfig implements WebMvcConfigurer {
 
     private final TenantAuthFilter tenantAuthFilter;
+    private final AdminAuthFilter adminAuthFilter;
 
     @Bean
     public FilterRegistrationBean<TenantAuthFilter> authFilterRegistration() {
@@ -25,15 +26,11 @@ public class WebConfig implements WebMvcConfigurer {
     }
 
     @Bean
-    public FilterRegistrationBean<AdminAuthFilter> adminAuthFilterRegistration(AdminAuthFilter filter) {
-        FilterRegistrationBean<AdminAuthFilter> reg = new FilterRegistrationBean<>(filter);
+    public FilterRegistrationBean<AdminAuthFilter> adminAuthFilterRegistration() {
+        FilterRegistrationBean<AdminAuthFilter> reg = new FilterRegistrationBean<>(adminAuthFilter);
         reg.addUrlPatterns("/api/internal/admin/*");
         reg.setOrder(2);
         return reg;
     }
 
-    @Bean
-    public PasswordEncoder passwordEncoder() {
-        return new BCryptPasswordEncoder(10); // cost factor 10
-    }
 }

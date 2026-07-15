@@ -32,7 +32,7 @@ public class ManualRetryService {
 
     public ManualRetryResponse retry(String eventId, Tenant tenant){
         String tenantId = tenant.getTenantId();
-        WebhookEvent event = eventRepository.findByEventIdAndTenantId(eventId, tenantId)
+        WebhookEvent event = eventRepository.findByEventIdAndTenantTenantId(eventId, tenantId)
                 .orElseThrow(() -> new ApiException("NOT_FOUND", "Event not found", 404));
 
         if(!Set.of(EventStatus.DEAD_LETTERED, EventStatus.FAILED).contains(event.getStatus())){

@@ -1,4 +1,11 @@
 spring:
+  test:
+    print-condition-evaluation-report: false
+
+  liquibase:
+    enabled: true
+    change-log: liquibase/changelog/db.changelog-master.xml
+
   jpa:
     show-sql: false          # keep test output clean
     hibernate:
@@ -10,6 +17,10 @@ spring:
         enable.idempotence: true
     consumer:
       auto-offset-reset: earliest  # read from beginning in tests
+
+pulsehook:
+  admin:
+    token: test-admin-token
 
 resilience4j:
   circuitbreaker:

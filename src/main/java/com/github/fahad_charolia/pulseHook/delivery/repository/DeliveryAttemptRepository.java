@@ -13,11 +13,11 @@ import java.util.List;
 @Repository
 public interface DeliveryAttemptRepository extends JpaRepository<DeliveryAttempt, String> {
 
-    boolean existsByEventIdAndEndpointIdAndStatus(String eventId, String endpointId, DeliveryAttemptStatus status);
+    boolean existsByEventEventIdAndEndpointEndpointIdAndStatus(String eventId, String endpointId, DeliveryAttemptStatus status);
 
-    List<DeliveryAttempt> findByEventIdOrderByAttemptNumberAsc(String eventId);
+    List<DeliveryAttempt> findByEventEventIdOrderByAttemptNumberAsc(String eventId);
 
-    List<DeliveryAttempt> findByEventId(String eventId);
+    List<DeliveryAttempt> findByEventEventId(String eventId);
 
     @Query("""
     SELECT a FROM DeliveryAttempt a
@@ -29,25 +29,25 @@ public interface DeliveryAttemptRepository extends JpaRepository<DeliveryAttempt
 
     @Query("""
     SELECT a FROM DeliveryAttempt a
-    WHERE a.eventId = :eventId
+    WHERE a.event.eventId = :eventId
         AND a.status = 'FAILED'
         AND a.attemptNumber = (
             SELECT MAX(a2.attemptNumber) FROM DeliveryAttempt a2
-            WHERE a2.eventId    = a.eventId
-                AND a2.endpointId = a.endpointId
+            WHERE a2.event.eventId    = a.event.eventId
+                AND a2.endpoint.endpointId = a.endpoint.endpointId
       )
     """)
     List<DeliveryAttempt> findFailedAttemptsByEventId(String eventId);
 
     @Query("""
     SELECT a FROM DeliveryAttempt a
-    WHERE a.eventId = :eventId
+    WHERE a.event.eventId = :eventId
       AND a.status  = 'FAILED'
       AND a.nextRetryAt IS NULL
       AND a.attemptNumber = (
           SELECT MAX(a2.attemptNumber) FROM DeliveryAttempt a2
-          WHERE a2.eventId    = a.eventId
-            AND a2.endpointId = a.endpointId
+          WHERE a2.event.eventId = a.event.eventId
+            AND a2.endpoint.endpointId = a.endpoint.endpointId
       )
     """)
     List<DeliveryAttempt> findFailedAttemptsWithNoRetryScheduled(String eventId);
