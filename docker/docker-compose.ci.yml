@@ -13,7 +13,8 @@ services:
       - /var/run/docker.sock:/var/run/docker.sock                           # Testcontainers needs Docker socket
     environment:
       - DOCKER_HOST=unix:///var/run/docker.sock                             # Tell Testcontainers to use the host Docker daemon
-      - TESTCONTAINERS_RYUK_DISABLED=true                                   # Disable Testcontainers Ryuk reaper to avoid permission issues in some CI
+#      - TESTCONTAINERS_RYUK_DISABLED=true                                   # Disable Testcontainers Ryuk reaper to avoid permission issues in some CI
+      - TESTCONTAINERS_REUSE_ENABLE=true                                    # Enable reuse of containers for IntegrationTests
     command: mvn verify -B -q                                               # -B = batch mode (no ANSI), runs unit + integration tests
     depends_on: []                                                          # No dependencies — Testcontainers manages its own containers
 

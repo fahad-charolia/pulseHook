@@ -45,7 +45,7 @@ class RetrySchedulerIT extends BaseIntegrationTest {
         testEndpoint = createEndpoint(wireMockBaseUrl() + "/retry-ok", "payment.succeeded");
 
         ResponseEntity<Map<String, Object>> res = restTemplate.exchange(
-                "/api/events", HttpMethod.POST,
+                "/api/v1/events", HttpMethod.POST,
                 new HttpEntity<>(
                         publishEventBody("payment.succeeded", "key-retry-001"),
                         bearerHeaders()
@@ -63,7 +63,7 @@ class RetrySchedulerIT extends BaseIntegrationTest {
         Awaitility.await().atMost(40, SECONDS).untilAsserted(() -> {
             var attempts = attemptRepository.findByEventEventIdOrderByAttemptNumberAsc(eventId);
             assertThat(attempts).hasSize(2);
-            assertThat(attempts.get(0).getStatus()).isEqualTo(DeliveryAttemptStatus.SUCCESS);
+            assertThat(attempts.get(0).getStatus()).isEqualTo(DeliveryAttemptStatus.FAILED);
             assertThat(attempts.get(1).getStatus()).isEqualTo(DeliveryAttemptStatus.SUCCESS);
             Optional<WebhookEvent> event = eventRepository.findById(eventId);
             assertThat(event).isPresent();

@@ -25,12 +25,15 @@ class RateLimitIT extends BaseIntegrationTest {
         Tenant freeTenant = new Tenant();
         freeTenant.setTenantId("ten_free_" + UUID.randomUUID());
         freeTenant.setName("Free Tenant " + UUID.randomUUID());
-        freeTenant.setApiKeyHash(passwordEncoder.encode("free-api-key"));
+        String apiKey = "pk_test_123456789efg_freeTenantSecret";
+        String prefix = apiKey.split("_", 4)[2];
+        freeTenant.setApiKeyPrefix(prefix);
+        freeTenant.setApiKeyHash(passwordEncoder.encode(apiKey));
         freeTenant.setTier(TenantTier.FREE);
         tenantRepository.save(freeTenant);
 
         HttpHeaders freeHeaders = new HttpHeaders();
-        freeHeaders.setBearerAuth("free-api-key");
+        freeHeaders.setBearerAuth(apiKey);
         freeHeaders.setContentType(MediaType.APPLICATION_JSON);
 
         ResponseEntity<Map<String, Object>> lastResponse = null;
@@ -38,7 +41,7 @@ class RateLimitIT extends BaseIntegrationTest {
         // Send events until rate limit is hit (test config uses low threshold)
         for (int i = 0; i < 110; i++) {
             lastResponse = restTemplate.exchange(
-                    "/api/events", HttpMethod.POST,
+                    "/api/v1/events", HttpMethod.POST,
                     new HttpEntity<>(
                             publishEventBody("payment.succeeded", "key-rl-" + i),
                             freeHeaders
@@ -66,18 +69,21 @@ class RateLimitIT extends BaseIntegrationTest {
         Tenant enterprise = new Tenant();
         enterprise.setTenantId("ten_ent_" + UUID.randomUUID());
         enterprise.setName("Enterprise " + UUID.randomUUID());
-        enterprise.setApiKeyHash(passwordEncoder.encode("ent-api-key"));
+        String apiKey = "pk_test_123456789hij_enterpriseTenantSecret";
+        String prefix = apiKey.split("_", 4)[2];
+        enterprise.setApiKeyPrefix(prefix);
+        enterprise.setApiKeyHash(passwordEncoder.encode(apiKey));
         enterprise.setTier(TenantTier.ENTERPRISE);
         tenantRepository.save(enterprise);
 
         HttpHeaders entHeaders = new HttpHeaders();
-        entHeaders.setBearerAuth("ent-api-key");
+        entHeaders.setBearerAuth(apiKey);
         entHeaders.setContentType(MediaType.APPLICATION_JSON);
 
         // Send 200 requests — enterprise has no limit, all should be 202
         for (int i = 0; i < 200; i++) {
             ResponseEntity<Map<String, Object>> res = restTemplate.exchange(
-                    "/api/events", HttpMethod.POST,
+                    "/api/v1/events", HttpMethod.POST,
                     new HttpEntity<>(
                             publishEventBody("payment.succeeded", "key-ent-" + i),
                             entHeaders

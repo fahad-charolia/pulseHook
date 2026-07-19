@@ -2,12 +2,16 @@ package com.github.fahad_charolia.pulseHook.messaging;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.github.fahad_charolia.pulseHook.event.domain.WebhookEvent;
+import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
+import lombok.NoArgsConstructor;
 import tools.jackson.databind.JsonNode;
 
 @Data
 @Builder
+@NoArgsConstructor
+@AllArgsConstructor
 public class WebhookEventMessage {
 
     @JsonProperty("event_id")
@@ -29,7 +33,7 @@ public class WebhookEventMessage {
     // Attempt number carried in the message so the worker knows which
     // retry this is without a DB lookup before attempting delivery.
     @JsonProperty("attempt_number")
-    private int attemptNumber = 1;
+    private int attemptNumber;
 
     // null = first delivery (fan-out to all matching endpoints)
     // set  = retry (deliver only to this specific endpoint)

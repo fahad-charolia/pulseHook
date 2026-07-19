@@ -24,7 +24,7 @@ class IdempotencyIT extends BaseIntegrationTest {
         String key = "idem-key-" + UUID.randomUUID();
 
         ResponseEntity<Map<String, Object>> first = restTemplate.exchange(
-                "/api/events", HttpMethod.POST,
+                "/api/v1/events", HttpMethod.POST,
                 new HttpEntity<>(
                         publishEventBody("payment.succeeded", key),
                         bearerHeaders()
@@ -33,7 +33,7 @@ class IdempotencyIT extends BaseIntegrationTest {
         );
 
         ResponseEntity<Map<String, Object>> second = restTemplate.exchange(
-                "/api/events", HttpMethod.POST,
+                "/api/v1/events", HttpMethod.POST,
                 new HttpEntity<>(
                         publishEventBody("payment.succeeded", key),
                         bearerHeaders()
@@ -59,7 +59,10 @@ class IdempotencyIT extends BaseIntegrationTest {
         Tenant tenant2 = new Tenant();
         tenant2.setTenantId("ten_2_" + UUID.randomUUID());
         tenant2.setName("Tenant 2 " + UUID.randomUUID());
-        tenant2.setApiKeyHash(passwordEncoder.encode("api-key-tenant2"));
+        String apiKey = "pk_test_123456789efg_tenant2-api-key";
+        String prefix = apiKey.split("_", 4)[2];
+        tenant2.setApiKeyPrefix(prefix);
+        tenant2.setApiKeyHash(passwordEncoder.encode(apiKey));
         tenant2.setTier(TenantTier.FREE);
         tenantRepository.save(tenant2);
 
@@ -67,7 +70,7 @@ class IdempotencyIT extends BaseIntegrationTest {
 
         // Publish from tenant 1
         ResponseEntity<Map<String, Object>> res1 = restTemplate.exchange(
-                "/api/events", HttpMethod.POST,
+                "/api/v1/events", HttpMethod.POST,
                 new HttpEntity<>(
                         publishEventBody("payment.succeeded", sharedKey),
                         bearerHeaders()
@@ -77,11 +80,11 @@ class IdempotencyIT extends BaseIntegrationTest {
 
         // Publish from tenant 2 with the same idempotency key — different tenant
         HttpHeaders tenant2Headers = new HttpHeaders();
-        tenant2Headers.setBearerAuth("api-key-tenant2");
+        tenant2Headers.setBearerAuth(apiKey);
         tenant2Headers.setContentType(MediaType.APPLICATION_JSON);
 
         ResponseEntity<Map<String, Object>> res2 = restTemplate.exchange(
-                "/api/events", HttpMethod.POST,
+                "/api/v1/events", HttpMethod.POST,
                 new HttpEntity<>(
                         publishEventBody("payment.succeeded", sharedKey),
                         tenant2Headers

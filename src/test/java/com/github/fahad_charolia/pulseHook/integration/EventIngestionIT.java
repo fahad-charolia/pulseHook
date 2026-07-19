@@ -21,7 +21,7 @@ class EventIngestionIT extends BaseIntegrationTest {
     @Test
     void publishEvent_validRequest_returns202AndPersistsEvent() {
         ResponseEntity<Map<String, Object>> res = restTemplate.exchange(
-                "/api/events", HttpMethod.POST,
+                "/api/v1/events", HttpMethod.POST,
                 new HttpEntity<>(
                         publishEventBody("payment.succeeded", "key-valid-001"),
                         bearerHeaders()
@@ -46,7 +46,7 @@ class EventIngestionIT extends BaseIntegrationTest {
         headers.setContentType(MediaType.APPLICATION_JSON);
 
         ResponseEntity<String> res = restTemplate.exchange(
-                "/api/events", HttpMethod.POST,
+                "/api/v1/events", HttpMethod.POST,
                 new HttpEntity<>(
                         publishEventBody("payment.succeeded", "key-noauth"),
                         headers
@@ -64,7 +64,7 @@ class EventIngestionIT extends BaseIntegrationTest {
         headers.setContentType(MediaType.APPLICATION_JSON);
 
         ResponseEntity<String> res = restTemplate.exchange(
-                "/api/events", HttpMethod.POST,
+                "/api/v1/events", HttpMethod.POST,
                 new HttpEntity<>(
                         publishEventBody("payment.succeeded", "key-wrongauth"),
                         headers
@@ -85,7 +85,7 @@ class EventIngestionIT extends BaseIntegrationTest {
             """;
 
         ResponseEntity<Map<String, Object>> res = restTemplate.exchange(
-                "/api/events", HttpMethod.POST,
+                "/api/v1/events", HttpMethod.POST,
                 new HttpEntity<>(body, bearerHeaders()),
                 new ParameterizedTypeReference<>() {}
         );
@@ -105,7 +105,7 @@ class EventIngestionIT extends BaseIntegrationTest {
             """;
 
         ResponseEntity<Map<String, Object>> res = restTemplate.exchange(
-                "/api/events", HttpMethod.POST,
+                "/api/v1/events", HttpMethod.POST,
                 new HttpEntity<>(body, bearerHeaders()),
                 new ParameterizedTypeReference<>() {}
         );
@@ -119,7 +119,7 @@ class EventIngestionIT extends BaseIntegrationTest {
     void getEvent_existingEvent_returnsEventWithStatus() {
         // Publish first
         ResponseEntity<Map<String, Object>> published = restTemplate.exchange(
-                "/api/events", HttpMethod.POST,
+                "/api/v1/events", HttpMethod.POST,
                 new HttpEntity<>(
                         publishEventBody("payment.succeeded", "key-get-001"),
                         bearerHeaders()
@@ -132,7 +132,7 @@ class EventIngestionIT extends BaseIntegrationTest {
 
         // Fetch by ID
         ResponseEntity<Map<String, Object>> res = restTemplate.exchange(
-                "/api/events/" + eventId, HttpMethod.GET,
+                "/api/v1/events/" + eventId, HttpMethod.GET,
                 new HttpEntity<>(bearerHeaders()),
                 new ParameterizedTypeReference<>() {}
         );
@@ -148,14 +148,16 @@ class EventIngestionIT extends BaseIntegrationTest {
         Tenant otherTenant = new Tenant();
         otherTenant.setTenantId("ten_other_" + UUID.randomUUID());
         otherTenant.setName("Other Tenant " + UUID.randomUUID());
-        otherTenant.setApiKeyPrefix("123456789abc");
-        otherTenant.setApiKeyHash(passwordEncoder.encode("other-api-key"));
+        String apiKey = "pk_test_123456789efg_other-api-key";
+        String prefix = apiKey.split("_", 4)[2];
+        otherTenant.setApiKeyPrefix(prefix);
+        otherTenant.setApiKeyHash(passwordEncoder.encode(apiKey));
         otherTenant.setTier(TenantTier.FREE);
         tenantRepository.save(otherTenant);
 
         // Publish as the main test tenant
         ResponseEntity<Map<String, Object>> published = restTemplate.exchange(
-                "/api/events", HttpMethod.POST,
+                "/api/v1/events", HttpMethod.POST,
                 new HttpEntity<>(
                         publishEventBody("payment.succeeded", "key-cross-001"),
                         bearerHeaders()
@@ -168,11 +170,11 @@ class EventIngestionIT extends BaseIntegrationTest {
 
         // Try to fetch it using the other tenant\'s API key
         HttpHeaders otherHeaders = new HttpHeaders();
-        otherHeaders.setBearerAuth("pk_test_123456789abc_other-api-key");
+        otherHeaders.setBearerAuth(apiKey);
         otherHeaders.setContentType(MediaType.APPLICATION_JSON);
 
         ResponseEntity<Map<String, Object>> res = restTemplate.exchange(
-                "/api/events/" + eventId, HttpMethod.GET,
+                "/api/v1/events/" + eventId, HttpMethod.GET,
                 new HttpEntity<>(otherHeaders),
                 new ParameterizedTypeReference<>() {}
         );

@@ -22,6 +22,9 @@ pulsehook:
   admin:
     token: test-admin-token
 
+  retry:
+    base-delay-ms: 10000
+
 resilience4j:
   circuitbreaker:
     configs:
@@ -34,5 +37,6 @@ logging:
   level:
     com.github.fahad_charolia.pulseHook: INFO
     org.springframework.kafka:           WARN
+    org.apache.kafka:                    WARN
     org.testcontainers:                  WARN
     com.github.dockerjava:               WARN

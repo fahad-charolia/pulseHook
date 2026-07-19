@@ -10,8 +10,8 @@ import java.util.Base64;
 @Component
 public class SigningSecretGenerator {
 
+    public static final String SECRET_PREFIX = "whsec_";
     private static final KeyGenerator HMAC_SHA256_KEY_GENERATOR;
-    private static final String SECRET_PREFIX = "whsec_";
 
     static {
         try{

@@ -1,5 +1,6 @@
 package com.github.fahad_charolia.pulseHook.integration;
 
+import com.github.fahad_charolia.pulseHook.endpoint.dto.RegisterEndpointRequest;
 import com.github.fahad_charolia.pulseHook.tenant.domain.Tenant;
 import com.github.fahad_charolia.pulseHook.endpoint.domain.WebhookEndpoint;
 import com.github.fahad_charolia.pulseHook.tenant.domain.enums.TenantTier;
@@ -7,12 +8,14 @@ import com.github.fahad_charolia.pulseHook.delivery.repository.DeliveryAttemptRe
 import com.github.fahad_charolia.pulseHook.tenant.repository.TenantRepository;
 import com.github.fahad_charolia.pulseHook.endpoint.repository.WebhookEndpointRepository;
 import com.github.fahad_charolia.pulseHook.event.repository.WebhookEventRepository;
+import com.github.tomakehurst.wiremock.client.WireMock;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.resttestclient.autoconfigure.AutoConfigureTestRestTemplate;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.resttestclient.TestRestTemplate;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -95,6 +98,9 @@ public abstract class BaseIntegrationTest {
     @Autowired
     protected ObjectMapper objectMapper;
 
+    @Autowired
+    protected StringRedisTemplate redisTemplate;
+
     // ── Test fixtures ───────────────────────────────────────────────────
     protected Tenant testTenant;
     protected WebhookEndpoint testEndpoint;
@@ -122,6 +128,12 @@ public abstract class BaseIntegrationTest {
         eventRepository.deleteAll();
         endpointRepository.deleteAll();
         tenantRepository.deleteAll();
+
+        WireMock.configureFor(WIREMOCK.getHost(), WIREMOCK.getMappedPort(8080));
+        WireMock.reset(); // clears all stubs AND request journal — critical for cross-class isolation
+
+        assert redisTemplate.getConnectionFactory() != null;
+        redisTemplate.getConnectionFactory().getConnection().serverCommands().flushAll();
     }
 
     // ── Shared helpers ──────────────────────────────────────────────────
@@ -138,9 +150,11 @@ public abstract class BaseIntegrationTest {
         endpoint.setEndpointId("ep_" + UUID.randomUUID().toString().replace("-", ""));
         endpoint.setTenant(testTenant);
         endpoint.setUrl(url);
-        endpoint.setSigningSecret("whsec_testsecretthatisat32byteslong!!");
+        endpoint.setSigningSecret("whsec_dGVzdHNlY3JldHRoYXRpc2F0MzJieXRlc2xvbmc");
         endpoint.setEventTypes(List.of(eventTypes));
         endpoint.setActive(true);
+        RegisterEndpointRequest.RetryPolicyDto retryPolicy = new RegisterEndpointRequest.RetryPolicyDto();
+        endpoint.setRetryPolicy(objectMapper.valueToTree(retryPolicy));
         return endpointRepository.save(endpoint);
     }
 

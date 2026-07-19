@@ -47,6 +47,6 @@ public class AdminAuthFilter extends OncePerRequestFilter {
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
-        return !request.getRequestURI().startsWith("/api/internal/admin/");
+        return !request.getRequestURI().startsWith("/api/v1/internal/admin/");
     }
 }

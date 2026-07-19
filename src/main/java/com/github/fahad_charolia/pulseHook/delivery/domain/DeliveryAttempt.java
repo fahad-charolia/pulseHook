@@ -3,7 +3,6 @@ package com.github.fahad_charolia.pulseHook.delivery.domain;
 import com.github.fahad_charolia.pulseHook.delivery.domain.enums.DeliveryAttemptStatus;
 import com.github.fahad_charolia.pulseHook.endpoint.domain.WebhookEndpoint;
 import com.github.fahad_charolia.pulseHook.event.domain.WebhookEvent;
-import io.hypersistence.utils.hibernate.type.json.JsonBinaryType;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.ManyToOne;
@@ -13,11 +12,13 @@ import jakarta.persistence.FetchType;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.EnumType;
+import jakarta.persistence.PrePersist;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
-import org.hibernate.annotations.Type;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 import java.time.OffsetDateTime;
 
@@ -51,8 +52,8 @@ public class DeliveryAttempt {
     @Column(name = "http_status_code")
     private Integer httpStatusCode;
 
+    @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "request_headers", columnDefinition = "jsonb")
-    @Type(JsonBinaryType.class)
     private String requestHeaders;
 
     @Column(name = "response_body", columnDefinition = "TEXT")
@@ -64,8 +65,13 @@ public class DeliveryAttempt {
     @Column(name = "next_retry_at")
     private OffsetDateTime nextRetryAt;
 
-    @Column(name = "attempted_at", nullable = false, updatable = false)
+    @Column(name = "attempted_at", updatable = false)
     private OffsetDateTime attemptedAt;
+
+    @PrePersist
+    protected void onCreate() {
+        if (attemptedAt == null) attemptedAt = OffsetDateTime.now();
+    }
 
 }
 

@@ -19,7 +19,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-@RequestMapping("/internal/admin/tenants")
+@RequestMapping("/api/v1/internal/admin/tenants")
 @RequiredArgsConstructor
 @Validated
 public class TenantAdminController {

@@ -3,6 +3,7 @@ package com.github.fahad_charolia.pulseHook.delivery.service;
 import com.github.fahad_charolia.pulseHook.endpoint.domain.WebhookEndpoint;
 import com.github.fahad_charolia.pulseHook.delivery.dto.DeliveryResult;
 import com.github.fahad_charolia.pulseHook.messaging.WebhookEventMessage;
+import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpEntity;
@@ -28,7 +29,7 @@ public class WebhookDeliveryService {
     private final HmacSigningService hmacSigningService;
     private final RestTemplate restTemplate;
 
-    public DeliveryResult deliver(WebhookEventMessage eventMessage, WebhookEndpoint endpoint) {
+    public DeliveryResult deliver(WebhookEventMessage eventMessage, WebhookEndpoint endpoint, CircuitBreaker circuitBreaker) {
         String timestamp = String.valueOf(Instant.now().getEpochSecond());
         String body;
         try{
@@ -52,11 +53,11 @@ public class WebhookDeliveryService {
         long startTimeInMs  = System.currentTimeMillis();
 
         try {
-            ResponseEntity<String> response = restTemplate.postForEntity(
+            ResponseEntity<String> response = circuitBreaker.executeSupplier(() -> restTemplate.postForEntity(
                     endpoint.getUrl(),
                     new HttpEntity<>(body, headers),
                     String.class
-            );
+            ));
             int latency = (int)(System.currentTimeMillis() - startTimeInMs);
             int statusCode = response.getStatusCode().value();
 

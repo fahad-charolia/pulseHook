@@ -1,6 +1,7 @@
 package com.github.fahad_charolia.pulseHook.delivery.service;
 
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.codec.binary.Hex;
 import org.springframework.stereotype.Service;
 
 import javax.crypto.Mac;
@@ -9,6 +10,8 @@ import java.nio.charset.StandardCharsets;
 import java.security.InvalidKeyException;
 import java.security.NoSuchAlgorithmException;
 import java.util.Base64;
+
+import static com.github.fahad_charolia.pulseHook.security.SigningSecretGenerator.SECRET_PREFIX;
 
 @Service
 @Slf4j
@@ -24,15 +27,15 @@ public class HmacSigningService {
 
     private String hmacSha256Hex(String secret, String data) {
         try {
-
-            byte[] decodedSecret = Base64.getDecoder().decode(secret);
+            String encodedSecret = secret.substring(SECRET_PREFIX.length());
+            byte[] decodedSecret = Base64.getUrlDecoder().decode(encodedSecret);
             SecretKeySpec secretKeySpec = new SecretKeySpec(decodedSecret, "HmacSHA256");
 
             Mac mac = Mac.getInstance("HmacSHA256");
             mac.init(secretKeySpec);
 
             byte[] hash = mac.doFinal(data.getBytes(StandardCharsets.UTF_8));
-            return Base64.getEncoder().withoutPadding().encodeToString(hash);
+            return Hex.encodeHexString(hash);
         } catch (NoSuchAlgorithmException | InvalidKeyException ex) {
             throw new RuntimeException("HMAC-SHA256 signing failed", ex);
         }

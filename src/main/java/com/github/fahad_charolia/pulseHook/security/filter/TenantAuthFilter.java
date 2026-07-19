@@ -43,7 +43,7 @@ public class TenantAuthFilter extends OncePerRequestFilter {
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
-        return request.getRequestURI().startsWith("/api/internal/admin/");
+        return request.getRequestURI().startsWith("/api/v1/internal/admin/");
     }
 
     private void sendUnauthorized(HttpServletResponse response, String msg) throws IOException {

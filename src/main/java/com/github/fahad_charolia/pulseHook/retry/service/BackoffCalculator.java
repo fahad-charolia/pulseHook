@@ -1,6 +1,7 @@
 package com.github.fahad_charolia.pulseHook.retry.service;
 
 import com.github.fahad_charolia.pulseHook.retry.dto.BackoffStrategy;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import java.security.SecureRandom;
@@ -10,7 +11,8 @@ import java.util.Random;
 @Component
 public class BackoffCalculator {
 
-    private static final long BASE_DELAY_MS = 60_000L; // 1 minute default base
+    @Value("${pulsehook.retry.base-delay-ms:60000}")
+    private long BASE_DELAY_MS; // 1 minute default base
     private static final double EXPONENTIAL_MULTIPLIER = 5.0;
     private static final long MAX_DELAY_MS = 3 * 60 * 60 * 1000L;  // 3 hours cap
     private static final Random RANDOM = new SecureRandom();

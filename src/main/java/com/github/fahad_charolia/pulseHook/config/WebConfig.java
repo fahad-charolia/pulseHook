@@ -20,7 +20,7 @@ public class WebConfig implements WebMvcConfigurer {
     @Bean
     public FilterRegistrationBean<TenantAuthFilter> authFilterRegistration() {
         FilterRegistrationBean<TenantAuthFilter> reg = new FilterRegistrationBean<>(tenantAuthFilter);
-        reg.addUrlPatterns("/api/*");
+        reg.addUrlPatterns("/api/v1/*");
         reg.setOrder(1); // run first
         return reg;
     }
@@ -28,7 +28,7 @@ public class WebConfig implements WebMvcConfigurer {
     @Bean
     public FilterRegistrationBean<AdminAuthFilter> adminAuthFilterRegistration() {
         FilterRegistrationBean<AdminAuthFilter> reg = new FilterRegistrationBean<>(adminAuthFilter);
-        reg.addUrlPatterns("/api/internal/admin/*");
+        reg.addUrlPatterns("/api/v1/internal/admin/*");
         reg.setOrder(2);
         return reg;
     }

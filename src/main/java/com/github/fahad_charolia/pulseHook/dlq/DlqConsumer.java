@@ -3,6 +3,7 @@ package com.github.fahad_charolia.pulseHook.dlq;
 import com.github.fahad_charolia.pulseHook.event.domain.enums.EventStatus;
 import com.github.fahad_charolia.pulseHook.messaging.WebhookEventMessage;
 import com.github.fahad_charolia.pulseHook.event.repository.WebhookEventRepository;
+import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.kafka.annotation.KafkaListener;
@@ -21,6 +22,7 @@ public class DlqConsumer {
             groupId          = "dlq-processor",
             containerFactory = "webhookKafkaListenerContainerFactory"
     )
+    @Transactional
     public void handleDlq(WebhookEventMessage message, Acknowledgment ack) {
         try {
             log.warn("DLQ event received: eventId={} tenantId={} eventType={} attemptNumber={}", message.getEventId(), message.getTenantId(), message.getEventType(), message.getAttemptNumber());

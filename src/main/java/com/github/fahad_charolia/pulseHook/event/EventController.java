@@ -16,7 +16,7 @@ import com.github.fahad_charolia.pulseHook.tenant.domain.Tenant;
 
 
 @RestController
-@RequestMapping("/events")
+@RequestMapping("/api/v1/events")
 @RequiredArgsConstructor
 public class EventController {
 

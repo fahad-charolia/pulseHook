@@ -12,6 +12,7 @@ import com.github.fahad_charolia.pulseHook.retry.dto.ManualRetryResponse;
 import com.github.fahad_charolia.pulseHook.messaging.EventPublisher;
 import com.github.fahad_charolia.pulseHook.delivery.repository.DeliveryAttemptRepository;
 import com.github.fahad_charolia.pulseHook.event.repository.WebhookEventRepository;
+import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -30,6 +31,7 @@ public class ManualRetryService {
     private final EventPublisher eventPublisher;
     private final CircuitBreakerManager circuitBreakerManager;
 
+    @Transactional
     public ManualRetryResponse retry(String eventId, Tenant tenant){
         String tenantId = tenant.getTenantId();
         WebhookEvent event = eventRepository.findByEventIdAndTenantTenantId(eventId, tenantId)

@@ -36,7 +36,7 @@ class DeliveryWorkerIT extends BaseIntegrationTest {
         testEndpoint = createEndpoint(wireMockBaseUrl() + "/webhook", "payment.succeeded");
 
         ResponseEntity<Map<String, Object>> res = restTemplate.exchange(
-                "/api/events", HttpMethod.POST,
+                "/api/v1/events", HttpMethod.POST,
                 new HttpEntity<>(
                         publishEventBody("payment.succeeded", "key-happy-001"),
                         bearerHeaders()
@@ -64,7 +64,7 @@ class DeliveryWorkerIT extends BaseIntegrationTest {
 
         testEndpoint = createEndpoint(wireMockBaseUrl() + "/webhook-sig", "payment.succeeded");
 
-        restTemplate.exchange("/api/events", HttpMethod.POST,
+        restTemplate.exchange("/api/v1/events", HttpMethod.POST,
                 new HttpEntity<>(
                         publishEventBody("payment.succeeded", "key-sig-001"),
                         bearerHeaders()
@@ -89,7 +89,7 @@ class DeliveryWorkerIT extends BaseIntegrationTest {
         testEndpoint = createEndpoint(wireMockBaseUrl() + "/webhook-fail", "payment.succeeded");
 
         ResponseEntity<Map<String, Object>> res = restTemplate.exchange(
-                "/api/events", HttpMethod.POST,
+                "/api/v1/events", HttpMethod.POST,
                 new HttpEntity<>(
                         publishEventBody("payment.succeeded", "key-fail-001"),
                         bearerHeaders()
@@ -118,7 +118,7 @@ class DeliveryWorkerIT extends BaseIntegrationTest {
         testEndpoint = createEndpoint(wireMockBaseUrl() + "/webhook-perm", "payment.succeeded");
 
         ResponseEntity<Map<String, Object>> res = restTemplate.exchange(
-                "/api/events", HttpMethod.POST,
+                "/api/v1/events", HttpMethod.POST,
                 new HttpEntity<>(
                         publishEventBody("payment.succeeded", "key-perm-001"),
                         bearerHeaders()
@@ -150,7 +150,7 @@ class DeliveryWorkerIT extends BaseIntegrationTest {
         createEndpoint(wireMockBaseUrl() + "/ep1", "payment.succeeded");
         createEndpoint(wireMockBaseUrl() + "/ep2", "payment.succeeded");
 
-        restTemplate.exchange("/api/events", HttpMethod.POST,
+        restTemplate.exchange("/api/v1/events", HttpMethod.POST,
                 new HttpEntity<>(
                         publishEventBody("payment.succeeded", "key-partial-001"),
                         bearerHeaders()
@@ -184,7 +184,7 @@ class DeliveryWorkerIT extends BaseIntegrationTest {
         createEndpoint(wireMockBaseUrl() + "/ep-refund", "refund.created");
 
         ResponseEntity<Map<String, Object>> res = restTemplate.exchange(
-                "/api/events", HttpMethod.POST,
+                "/api/v1/events", HttpMethod.POST,
                 new HttpEntity<>(
                         publishEventBody("payment.succeeded", "key-wrong-type"),
                         bearerHeaders()

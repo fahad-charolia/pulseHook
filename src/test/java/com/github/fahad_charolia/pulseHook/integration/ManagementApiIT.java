@@ -37,7 +37,7 @@ class ManagementApiIT extends BaseIntegrationTest {
         testEndpoint = createEndpoint(wireMockBaseUrl() + "/mgmt-ok", "payment.succeeded");
 
         ResponseEntity<Map<String, Object>> published = restTemplate.exchange(
-                "/api/events", HttpMethod.POST,
+                "/api/v1/events", HttpMethod.POST,
                 new HttpEntity<>(
                         publishEventBody("payment.succeeded", "key-mgmt-001"),
                         bearerHeaders()
@@ -50,7 +50,7 @@ class ManagementApiIT extends BaseIntegrationTest {
 
         Awaitility.await().atMost(10, SECONDS).untilAsserted(() -> {
             ResponseEntity<List<Map<String, Object>>> res = restTemplate.exchange(
-                    "/api/events/" + eventId + "/attempts",
+                    "/api/v1/events/" + eventId + "/attempts",
                     HttpMethod.GET,
                     new HttpEntity<>(bearerHeaders()),
                     new ParameterizedTypeReference<>() {}
@@ -93,7 +93,7 @@ class ManagementApiIT extends BaseIntegrationTest {
         WireMock.stubFor(WireMock.post("/retry-ep").willReturn(WireMock.ok()));
 
         ResponseEntity<Map<String, Object>> res = restTemplate.exchange(
-                "/api/events/" + event.getEventId() + "/retry",
+                "/api/v1/events/" + event.getEventId() + "/retry",
                 HttpMethod.POST,
                 new HttpEntity<>(bearerHeaders()),
                 new ParameterizedTypeReference<>() {}
@@ -118,14 +118,16 @@ class ManagementApiIT extends BaseIntegrationTest {
             e.setEventId("evt_dlq_" + i + "_" + UUID.randomUUID());
             e.setTenant(testTenant);
             e.setEventType("payment.succeeded");
-            e.setPayload(objectMapper.readTree("{}"));
+            e.setPayload(objectMapper.valueToTree(Map.of(
+                    "eventNo", i
+            )));
             e.setIdempotencyKey("key-dlq-" + i);
             e.setStatus(EventStatus.DEAD_LETTERED);
             eventRepository.save(e);
         }
 
         ResponseEntity<Map<String, Object>> res = restTemplate.exchange(
-                "/api/dlq", HttpMethod.GET,
+                "/api/v1/dlq", HttpMethod.GET,
                 new HttpEntity<>(bearerHeaders()),
                 new ParameterizedTypeReference<>() {}
         );
@@ -139,7 +141,7 @@ class ManagementApiIT extends BaseIntegrationTest {
     @Test
     void manualRetry_activeEvent_returns409() {
         ResponseEntity<Map<String, Object>> published = restTemplate.exchange(
-                "/api/events", HttpMethod.POST,
+                "/api/v1/events", HttpMethod.POST,
                 new HttpEntity<>(
                         publishEventBody("payment.succeeded", "key-active-001"),
                         bearerHeaders()
@@ -152,7 +154,7 @@ class ManagementApiIT extends BaseIntegrationTest {
 
         // Immediately try to retry a PENDING event — should fail
         ResponseEntity<Map<String, Object>> res = restTemplate.exchange(
-                "/api/events/" + eventId + "/retry",
+                "/api/v1/events/" + eventId + "/retry",
                 HttpMethod.POST,
                 new HttpEntity<>(bearerHeaders()),
                 new ParameterizedTypeReference<>() {}

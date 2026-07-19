@@ -9,7 +9,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
-@RequestMapping("/dlq")
+@RequestMapping("/api/v1/dlq")
 @RequiredArgsConstructor
 public class DlqController {
 

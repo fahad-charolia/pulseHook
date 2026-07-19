@@ -30,8 +30,6 @@ spring:
       concurrency: 3
 
 server:
-  servlet:
-    context-path: /api
   port: 8080
 
 scheduling:

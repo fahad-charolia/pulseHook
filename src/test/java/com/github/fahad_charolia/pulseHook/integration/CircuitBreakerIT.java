@@ -41,7 +41,7 @@ class CircuitBreakerIT extends BaseIntegrationTest {
         // Publish enough events to breach the circuit breaker threshold
         // (minimumNumberOfCalls=3, failureRateThreshold=50% in test config)
         for (int i = 0; i < 6; i++) {
-            restTemplate.exchange("/api/events", HttpMethod.POST,
+            restTemplate.exchange("/api/v1/events", HttpMethod.POST,
                     new HttpEntity<>(
                             publishEventBody("payment.succeeded", "key-cb-" + i),
                             bearerHeaders()
@@ -69,7 +69,7 @@ class CircuitBreakerIT extends BaseIntegrationTest {
 
         // Reset via management API
         ResponseEntity<Void> res = restTemplate.exchange(
-                "/api/endpoints/" + testEndpoint.getEndpointId() + "/circuit/reset",
+                "/api/v1/endpoints/" + testEndpoint.getEndpointId() + "/circuit/reset",
                 HttpMethod.POST,
                 new HttpEntity<>(bearerHeaders()),
                 Void.class
@@ -87,7 +87,7 @@ class CircuitBreakerIT extends BaseIntegrationTest {
         cbRegistry.getOrCreate(testEndpoint.getEndpointId()).transitionToOpenState();
 
         ResponseEntity<Map<String, Object>> res = restTemplate.exchange(
-                "/api/endpoints/" + testEndpoint.getEndpointId() + "/circuit",
+                "/api/v1/endpoints/" + testEndpoint.getEndpointId() + "/circuit",
                 HttpMethod.GET,
                 new HttpEntity<>(bearerHeaders()),
                 new ParameterizedTypeReference<>() {}

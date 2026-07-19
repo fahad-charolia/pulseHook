@@ -22,7 +22,7 @@ import jakarta.validation.Valid;
 import java.util.List;
 
 @RestController
-@RequestMapping("/endpoints")
+@RequestMapping("/api/v1/endpoints")
 @RequiredArgsConstructor
 public class EndpointController {
 

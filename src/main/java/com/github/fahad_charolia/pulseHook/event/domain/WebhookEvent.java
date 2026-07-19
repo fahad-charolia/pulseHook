@@ -2,15 +2,14 @@ package com.github.fahad_charolia.pulseHook.event.domain;
 
 import com.github.fahad_charolia.pulseHook.delivery.domain.DeliveryAttempt;
 import com.github.fahad_charolia.pulseHook.event.domain.enums.EventStatus;
-import com.github.fahad_charolia.pulseHook.common.util.JsonNodeConverter;
 import com.github.fahad_charolia.pulseHook.tenant.domain.Tenant;
-import io.hypersistence.utils.hibernate.type.json.JsonBinaryType;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
-import org.hibernate.annotations.Type;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 import tools.jackson.databind.JsonNode;
 
 import java.time.OffsetDateTime;
@@ -36,9 +35,8 @@ public class WebhookEvent {
     @Column(name = "event_type", nullable = false)
     private String eventType;
 
+    @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "payload", nullable = false, columnDefinition = "jsonb")
-    @Type(JsonBinaryType.class)
-    @Convert(converter = JsonNodeConverter.class)
     private JsonNode payload;
 
     @Column(name = "idempotency_key", nullable = false)
@@ -48,11 +46,16 @@ public class WebhookEvent {
     @Enumerated(EnumType.STRING)
     private EventStatus status = EventStatus.PENDING;
 
-    @Column(name = "created_at", nullable = false, updatable = false)
+    @Column(name = "created_at", updatable = false)
     private OffsetDateTime createdAt;
 
     @OneToMany(mappedBy = "event", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<DeliveryAttempt> deliveryAttempts = new ArrayList<>();
+
+    @PrePersist
+    protected void onCreate() {
+        if (createdAt == null) createdAt = OffsetDateTime.now();
+    }
 
 }
 
