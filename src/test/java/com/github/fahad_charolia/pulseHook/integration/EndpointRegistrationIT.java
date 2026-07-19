@@ -24,7 +24,7 @@ class EndpointRegistrationIT extends BaseIntegrationTest {
             """;
 
         ResponseEntity<Map<String, Object>> res = restTemplate.exchange(
-                "/api/endpoints", HttpMethod.POST,
+                "/api/v1/endpoints", HttpMethod.POST,
                 new HttpEntity<>(body, bearerHeaders()),
                 new ParameterizedTypeReference<>() {}
         );
@@ -47,11 +47,11 @@ class EndpointRegistrationIT extends BaseIntegrationTest {
             """;
 
         // First registration
-        restTemplate.exchange("/api/endpoints", HttpMethod.POST, new HttpEntity<>(body, bearerHeaders()), Map.class);
+        restTemplate.exchange("/api/v1/endpoints", HttpMethod.POST, new HttpEntity<>(body, bearerHeaders()), Map.class);
 
         // Duplicate registration
         ResponseEntity<Map<String, Object>> res = restTemplate.exchange(
-                "/api/endpoints", HttpMethod.POST,
+                "/api/v1/endpoints", HttpMethod.POST,
                 new HttpEntity<>(body, bearerHeaders()),
                 new ParameterizedTypeReference<>() {}
         );
@@ -70,11 +70,11 @@ class EndpointRegistrationIT extends BaseIntegrationTest {
               "eventTypes": ["payment.succeeded"]
             }
             """;
-        restTemplate.exchange("/api/endpoints", HttpMethod.POST,
+        restTemplate.exchange("/api/v1/endpoints", HttpMethod.POST,
                 new HttpEntity<>(body, bearerHeaders()), Map.class);
 
         ResponseEntity<List<Map<String, Object>>> res = restTemplate.exchange(
-                "/api/endpoints", HttpMethod.GET,
+                "/api/v1/endpoints", HttpMethod.GET,
                 new HttpEntity<>(bearerHeaders()),
                 new ParameterizedTypeReference<>() {}
         );
@@ -90,7 +90,7 @@ class EndpointRegistrationIT extends BaseIntegrationTest {
     @Test
     void deactivateEndpoint_returns204AndEndpointNoLongerListed() {
         ResponseEntity<Map<String, Object>> created = restTemplate.exchange(
-                "/api/endpoints", HttpMethod.POST,
+                "/api/v1/endpoints", HttpMethod.POST,
                 new HttpEntity<>("""
                 {"url":"https://example.com/deactivate","eventTypes":["payment.succeeded"]}
                 """, bearerHeaders()),
@@ -101,7 +101,7 @@ class EndpointRegistrationIT extends BaseIntegrationTest {
         String endpointId = (String) created.getBody().get("endpoint_id");
 
         ResponseEntity<Void> deleted = restTemplate.exchange(
-                "/api/endpoints/" + endpointId, HttpMethod.DELETE,
+                "/api/v1/endpoints/" + endpointId, HttpMethod.DELETE,
                 new HttpEntity<>(bearerHeaders()),
                 Void.class
         );
@@ -110,7 +110,7 @@ class EndpointRegistrationIT extends BaseIntegrationTest {
 
         // Deactivated endpoint should not appear in list
         ResponseEntity<List<Map<String, Object>>> list = restTemplate.exchange(
-                "/api/endpoints", HttpMethod.GET,
+                "/api/v1/endpoints", HttpMethod.GET,
                 new HttpEntity<>(bearerHeaders()),
                 new ParameterizedTypeReference<>() {}
         );
@@ -127,7 +127,7 @@ class EndpointRegistrationIT extends BaseIntegrationTest {
             }
             """;
         ResponseEntity<Map<String, Object>> res = restTemplate.exchange(
-                "/api/endpoints", HttpMethod.POST,
+                "/api/v1/endpoints", HttpMethod.POST,
                 new HttpEntity<>(body, bearerHeaders()),
                 new ParameterizedTypeReference<>() {}
         );
@@ -144,7 +144,7 @@ class EndpointRegistrationIT extends BaseIntegrationTest {
             }
             """;
         ResponseEntity<Map<String, Object>> res = restTemplate.exchange(
-                "/api/endpoints", HttpMethod.POST,
+                "/api/v1/endpoints", HttpMethod.POST,
                 new HttpEntity<>(body, bearerHeaders()),
                 new ParameterizedTypeReference<>() {}
         );
