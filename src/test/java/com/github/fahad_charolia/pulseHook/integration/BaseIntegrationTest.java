@@ -23,19 +23,18 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.containers.GenericContainer;
+import org.testcontainers.lifecycle.Startables;
 import org.testcontainers.postgresql.PostgreSQLContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.kafka.ConfluentKafkaContainer;
 import org.wiremock.integrations.testcontainers.WireMockContainer;
 import tools.jackson.databind.ObjectMapper;
 
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @AutoConfigureTestRestTemplate
-@Testcontainers
 @ActiveProfiles("test")
 public abstract class BaseIntegrationTest {
 
@@ -43,28 +42,28 @@ public abstract class BaseIntegrationTest {
     // shared across all subclasses. Significantly faster than
     // starting a new container per test class.
 
-    @Container
     static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16")
                     .withDatabaseName("pulsehook_test")
                     .withUsername("test")
                     .withPassword("test")
                     .withReuse(true); // reuse container across Maven runs if unchanged
 
-    @Container
     @SuppressWarnings("resource")
     static final GenericContainer<?> REDIS = new GenericContainer<>("redis:7-alpine")
                     .withExposedPorts(6379)
                     .withReuse(true);
 
-    @Container
     static final ConfluentKafkaContainer KAFKA = new ConfluentKafkaContainer("confluentinc/cp-kafka:7.4.0")
                     .withReuse(true);
 
     // WireMock for mocking customer HTTP endpoints during delivery tests.
     // Subclasses that need it can call wireMockBaseUrl().
-    @Container
     static final WireMockContainer WIREMOCK = new WireMockContainer("wiremock/wiremock:3.3.1")
                     .withReuse(true);
+
+    static {
+        Startables.deepStart(Stream.of(POSTGRES,  REDIS, KAFKA, WIREMOCK)).join();
+    }
 
     @DynamicPropertySource
     static void configureProperties(DynamicPropertyRegistry registry) {

@@ -2,6 +2,7 @@ package com.github.fahad_charolia.pulseHook.event.repository;
 
 import com.github.fahad_charolia.pulseHook.event.domain.WebhookEvent;
 import com.github.fahad_charolia.pulseHook.event.domain.enums.EventStatus;
+import jakarta.persistence.Tuple;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -59,11 +60,12 @@ public interface WebhookEventRepository extends JpaRepository<WebhookEvent, Stri
     List<WebhookEvent> findStuckRetryingEvents(OffsetDateTime cutoff, OffsetDateTime now, Pageable pageable);
 
     @Query("""
-    SELECT e.tenant.tenantId, COUNT(e) FROM WebhookEvent e
+    SELECT e.tenant.tenantId as tenantId, COUNT(e) as count
+    FROM WebhookEvent e
     WHERE e.status IN ('PENDING', 'FAILED')
     GROUP BY e.tenant.tenantId
     """)
-    Map<String, Long> countPendingByTenant();
+    List<Tuple> countPendingByTenant();
 
     @Modifying
     @Query("UPDATE WebhookEvent we set we.status = :status WHERE we.eventId = :eventId")

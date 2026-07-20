@@ -6,10 +6,12 @@ import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
+import jakarta.persistence.Tuple;
 import lombok.RequiredArgsConstructor;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
@@ -49,10 +51,10 @@ public class MetricsService {
     // Gauge refreshed every minute by @Scheduled — shows live queue depth per tenant
     @Scheduled(fixedDelay = 60_000)
     public void refreshQueueGauges() {
-        Map<String, Long> pendingCounts = eventRepository.countPendingByTenant();
-        pendingCounts.forEach((tenantId, count) ->
-                Gauge.builder("pulsehook.queue.pending", count, Long::doubleValue)
-                        .tag("tenant_id", tenantId)
+        List<Tuple> pendingCounts = eventRepository.countPendingByTenant();
+        pendingCounts.forEach(tuple ->
+                Gauge.builder("pulsehook.queue.pending", tuple.get("count", Long.class), Long::doubleValue)
+                        .tag("tenant_id", tuple.get("tenantId", String.class))
                         .register(meterRegistry));
     }
 
