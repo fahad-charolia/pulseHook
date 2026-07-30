@@ -79,9 +79,9 @@ public class ManualRetryService {
             // in the worker immediately. Tell the tenant so they can either wait
             // for auto-recovery (60s) or manually reset via
             // POST /api/endpoints/{endpointId}/circuit/reset first.
-            String circuitState = circuitBreakerManager.getState(attempt.getEndpoint().getEndpointId());
+            String circuitState = circuitBreakerManager.getState(endpointId);
             if ("OPEN".equals(circuitState)) {
-                throw new CircuitBreakerOpenException(attempt.getEndpoint().getEndpointId());
+                throw new CircuitBreakerOpenException(endpointId);
             }
 
             eventRepository.updateStatus(eventId, EventStatus.PENDING);

@@ -5,6 +5,7 @@ import com.github.fahad_charolia.pulseHook.event.domain.enums.EventStatus;
 import jakarta.persistence.Tuple;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -12,13 +13,15 @@ import org.springframework.stereotype.Repository;
 
 import java.time.OffsetDateTime;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 
 @Repository
 public interface WebhookEventRepository extends JpaRepository<WebhookEvent, String> {
 
     Optional<WebhookEvent> findByEventIdAndTenantTenantId(String eventId, String tenantId);
+
+    @EntityGraph(value = "WebhookEvent.withAttempts", type = EntityGraph.EntityGraphType.FETCH)
+    Optional<WebhookEvent> findDetailByEventIdAndTenantTenantId(String eventId, String tenantId);
 
     Optional<WebhookEvent> findByTenantTenantIdAndIdempotencyKey(String tenantId, String idempotencyKey);
 
@@ -35,7 +38,7 @@ public interface WebhookEventRepository extends JpaRepository<WebhookEvent, Stri
       AND e.createdAt < :cutoff
       AND NOT EXISTS (
           SELECT 1 FROM DeliveryAttempt a
-          WHERE a.event.eventId = e.eventId
+          WHERE a.event = e
       )
     """)
     List<WebhookEvent> findNeverDeliveredEvents(OffsetDateTime cutoff, Pageable pageable);
@@ -48,11 +51,11 @@ public interface WebhookEventRepository extends JpaRepository<WebhookEvent, Stri
       AND e.createdAt < :cutoff
       AND EXISTS (
           SELECT 1 FROM DeliveryAttempt a
-          WHERE a.event.eventId = e.eventId
+          WHERE a.event = e
       )
       AND NOT EXISTS (
           SELECT 1 FROM DeliveryAttempt a2
-          WHERE a2.event.eventId    = e.eventId
+          WHERE a2.event = e
             AND a2.nextRetryAt IS NOT NULL
             AND a2.nextRetryAt > :now
       )

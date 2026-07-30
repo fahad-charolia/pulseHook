@@ -20,11 +20,11 @@ public class StuckEventDetector {
     private final DeliveryAttemptRepository attemptRepository;
 
     private static final int BATCH_SIZE = 50;
-    private static final int STUCK_AFTER_SECS = 60;
+    private static final int STUCK_EVENT_LOOKBACK_WINDOW_SECS = 60;
 
     public List<StuckEvent> detect() {
         OffsetDateTime now = OffsetDateTime.now(ZoneOffset.UTC);
-        OffsetDateTime cutoff = now.minusSeconds(STUCK_AFTER_SECS);
+        OffsetDateTime cutoff = now.minusSeconds(STUCK_EVENT_LOOKBACK_WINDOW_SECS);
 
         List<StuckEvent> stuck = new ArrayList<>();
 

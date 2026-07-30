@@ -13,6 +13,9 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.PrePersist;
+import jakarta.persistence.NamedEntityGraphs;
+import jakarta.persistence.NamedEntityGraph;
+import jakarta.persistence.NamedAttributeNode;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -28,6 +31,20 @@ import java.time.OffsetDateTime;
 @Setter
 @NoArgsConstructor
 @AllArgsConstructor
+@NamedEntityGraphs({
+        @NamedEntityGraph(
+                name = "DeliveryAttempt.withEndpoint",
+                attributeNodes = {
+                        @NamedAttributeNode("endpoint")
+                }
+        ),
+        @NamedEntityGraph(
+                name = "DeliveryAttempt.withEvent",
+                attributeNodes = {
+                        @NamedAttributeNode("event")
+                }
+        )
+})
 public class DeliveryAttempt {
 
     @Id

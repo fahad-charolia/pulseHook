@@ -99,7 +99,7 @@ public class EventService {
     }
 
     public WebhookEvent getEventById(Tenant tenant, String eventId) {
-        return eventRepository.findByEventIdAndTenantTenantId(eventId, tenant.getTenantId())
+        return eventRepository.findDetailByEventIdAndTenantTenantId(eventId, tenant.getTenantId())
                 .orElseThrow(() -> new ApiException("NOT_FOUND", "Event not found", 404));
     }
 

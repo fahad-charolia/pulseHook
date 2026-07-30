@@ -22,6 +22,14 @@ import java.util.List;
 @Setter
 @NoArgsConstructor
 @AllArgsConstructor
+@NamedEntityGraphs({
+        @NamedEntityGraph(
+                name = "WebhookEvent.withAttempts",
+                attributeNodes = {
+                        @NamedAttributeNode(value = "deliveryAttempts")
+                }
+        )
+})
 public class WebhookEvent {
 
     @Id

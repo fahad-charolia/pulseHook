@@ -42,9 +42,9 @@ public class EventController {
     }
 
     @GetMapping("/{eventId}")
-    public ResponseEntity<EventResponse> getEvent(@PathVariable String eventId){
+    public ResponseEntity<EventResponse> getEvent(@PathVariable String eventId) {
         Tenant tenant = TenantContext.getCurrentTenant();
-        EventResponse resp =  EventResponse.from(eventService.getEventById(tenant, eventId));
+        EventResponse resp = EventResponse.from(eventService.getEventById(tenant, eventId));
         return ResponseEntity.ok(resp);
     }
 
