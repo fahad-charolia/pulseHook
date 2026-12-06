@@ -12,6 +12,9 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import com.github.fahad_charolia.pulseHook.security.TenantAuthenticator;
 
 @Service
 @RequiredArgsConstructor
@@ -21,6 +24,7 @@ public class TenantOnboardingService {
     private final TenantRepository tenantRepository;
     private final ApiKeyGenerator apiKeyGenerator;
     private final SnowflakeIdGenerator snowflakeIdGenerator;
+    private final TenantAuthenticator tenantAuthenticator;
 
     @Transactional
     public CreateTenantResponse createTenant(CreateTenantRequest request) {
@@ -60,6 +64,19 @@ public class TenantOnboardingService {
         tenant.setApiKeyHash(generated.hash());
         tenant.setApiKeyPrefix(generated.prefix());
         tenant = tenantRepository.save(tenant);
+
+        // Drop cached verifications of the old key on this instance once the rotation is committed.
+        // Other instances stop accepting it within pulsehook.auth.cache-ttl.
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    tenantAuthenticator.invalidateAll();
+                }
+            });
+        } else {
+            tenantAuthenticator.invalidateAll();
+        }
 
         log.info("API key rotated: tenantId={}", tenantId);
 
