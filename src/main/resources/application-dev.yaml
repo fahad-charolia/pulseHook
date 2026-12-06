@@ -4,6 +4,11 @@ spring:
     username: ${SPRING_DATASOURCE_USERNAME:pulsehook}
     password: ${SPRING_DATASOURCE_PASSWORD:}
 
+  # Local convenience: migrate on startup (run from the project root). Deployments use the init container.
+  liquibase:
+    enabled: true
+    change-log: file:liquibase/changelog/db.changelog-master.xml
+
   jpa:
     show-sql: true
 

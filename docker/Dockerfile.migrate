@@ -1,0 +1,4 @@
+# Liquibase 5 images ship WITHOUT database drivers. This adds the PostgreSQL JDBC driver (via Liquibase's own
+# package manager `lpm`) so the one-shot `migrate` service in docker-compose.yaml can connect.
+FROM liquibase/liquibase:5.0.3-alpine
+RUN lpm add postgresql --global

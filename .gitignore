@@ -34,3 +34,6 @@ build/
 
 ### Liquibase ###
 liquibase.local.properties
+### Local environment ###
+.env
+pulsehook.env

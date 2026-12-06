@@ -1,0 +1,23 @@
+# Optional: run several PulseHook instances behind a load balancer.
+#
+#   docker compose -f docker-compose.yaml -f docker-compose.infra.yaml -f docker-compose.scale.yaml up --build --scale pulsehook=3
+#
+# Nothing else to configure: every replica claims its own Snowflake node id from Redis automatically,
+# Kafka spreads work across the replicas, and the scheduled jobs coordinate through Postgres advisory locks.
+# The API is served by the load balancer on http://localhost:${PULSEHOOK_PORT:-8080}.
+# Tip: PULSEHOOK_KAFKA_PARTITIONS (default 6) should be >= replicas x spring.kafka.listener.concurrency (default 3)
+#      for every consumer thread to have work; raise it in pulsehook.env when you scale beyond 2 replicas.
+
+services:
+
+  pulsehook:
+    ports: !reset []              # replicas cannot share one published host port; the load balancer publishes it instead
+
+  loadbalancer:
+    image: nginx:1.27-alpine
+    depends_on:
+      - pulsehook
+    ports:
+      - "${PULSEHOOK_PORT:-8080}:8080"
+    volumes:
+      - ./nginx.scale.conf:/etc/nginx/conf.d/default.conf:ro
