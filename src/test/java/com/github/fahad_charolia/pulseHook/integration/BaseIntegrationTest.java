@@ -8,6 +8,7 @@ import com.github.fahad_charolia.pulseHook.delivery.repository.DeliveryAttemptRe
 import com.github.fahad_charolia.pulseHook.tenant.repository.TenantRepository;
 import com.github.fahad_charolia.pulseHook.endpoint.repository.WebhookEndpointRepository;
 import com.github.fahad_charolia.pulseHook.event.repository.WebhookEventRepository;
+import com.github.fahad_charolia.pulseHook.outbox.OutboxRepository;
 import com.github.tomakehurst.wiremock.client.WireMock;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -100,6 +101,9 @@ public abstract class BaseIntegrationTest {
     @Autowired
     protected StringRedisTemplate redisTemplate;
 
+    @Autowired
+    protected OutboxRepository outboxRepository;
+
     // ── Test fixtures ───────────────────────────────────────────────────
     protected Tenant testTenant;
     protected WebhookEndpoint testEndpoint;
@@ -123,6 +127,7 @@ public abstract class BaseIntegrationTest {
     void tearDownBase() {
         // Clean up in reverse FK order to avoid constraint violations.
         // delivery_attempts → webhook_events → webhook_endpoints → tenants
+        outboxRepository.deleteAll();
         attemptRepository.deleteAll();
         eventRepository.deleteAll();
         endpointRepository.deleteAll();
