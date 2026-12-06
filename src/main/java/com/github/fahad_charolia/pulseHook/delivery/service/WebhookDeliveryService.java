@@ -15,6 +15,8 @@ import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.HttpServerErrorException;
 import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestTemplate;
+import com.github.fahad_charolia.pulseHook.config.PulseHookProperties;
+import com.github.fahad_charolia.pulseHook.security.ssrf.EndpointUrlValidator;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 
@@ -28,8 +30,17 @@ public class WebhookDeliveryService {
     private final ObjectMapper objectMapper;
     private final HmacSigningService hmacSigningService;
     private final RestTemplate restTemplate;
+    private final EndpointUrlValidator urlValidator;
+    private final PulseHookProperties properties;
 
     public DeliveryResult deliver(WebhookEventMessage eventMessage, WebhookEndpoint endpoint, CircuitBreaker circuitBreaker) {
+        // Re-check at delivery time: DNS may have changed since registration (SSRF guard).
+        java.util.Optional<String> urlProblem = urlValidator.problemWith(endpoint.getUrl());
+        if (urlProblem.isPresent()) {
+            log.warn("Blocked delivery to endpoint={} url={}: {}", endpoint.getEndpointId(), endpoint.getUrl(), urlProblem.get());
+            return DeliveryResult.permanentFailure(null, null, "Blocked by URL policy: " + urlProblem.get());
+        }
+
         String timestamp = String.valueOf(Instant.now().getEpochSecond());
         String body;
         try{
@@ -68,8 +79,14 @@ public class WebhookDeliveryService {
             return DeliveryResult.permanentFailure(statusCode, requestHeaders,"Non-2xx response: " + statusCode);
 
         } catch (HttpClientErrorException ex) {
-            // 4xx: bad URL, 401, 403, 404 — permanent, don't retry
             int latency = (int)(System.currentTimeMillis() - startTimeInMs);
+            int code = ex.getStatusCode().value();
+            // 408 Request Timeout, 425 Too Early and 429 Too Many Requests mean "try again later" —
+            // dead-lettering them would drop events whenever a customer rate-limits us.
+            if (code == 408 || code == 425 || code == 429) {
+                return DeliveryResult.transientFailure(code, requestHeaders, truncate(ex.getResponseBodyAsString()), latency);
+            }
+            // Other 4xx: bad URL, 401, 403, 404 — permanent, don't retry
             return DeliveryResult.permanentFailure(ex.getStatusCode().value(), requestHeaders, truncate(ex.getResponseBodyAsString()));
         } catch (HttpServerErrorException ex) {
             // 5xx: server error — transient, retry with backoff
@@ -88,7 +105,8 @@ public class WebhookDeliveryService {
 
     private String truncate(String s) {
         if (s == null) return null;
-        return s.length() > 4096 ? s.substring(0, 4096) : s;
+        int max = properties.getDelivery().getMaxResponseBodyChars();
+        return s.length() > max ? s.substring(0, max) : s;
     }
 
 }

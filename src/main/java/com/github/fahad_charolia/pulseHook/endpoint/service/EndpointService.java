@@ -11,6 +11,7 @@ import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import tools.jackson.databind.ObjectMapper;
+import com.github.fahad_charolia.pulseHook.security.ssrf.EndpointUrlValidator;
 
 import java.util.List;
 
@@ -22,9 +23,15 @@ public class EndpointService {
     private final SnowflakeIdGenerator snowflakeIdGenerator;
     private final SigningSecretGenerator signingSecretGenerator;
     private final ObjectMapper objectMapper;
+    private final EndpointUrlValidator urlValidator;
 
     @Transactional
     public WebhookEndpoint registerEndpoint(Tenant tenant, RegisterEndpointRequest request) {
+
+        // SSRF guard: refuse URLs that point at internal / private / metadata addresses.
+        urlValidator.problemWith(request.getUrl()).ifPresent(problem -> {
+            throw new ApiException("INVALID_ENDPOINT_URL", problem, 400);
+        });
 
         if(endpointRepository.existsByTenantAndUrl(tenant, request.getUrl())) {
             throw new ApiException("DUPLICATE_ENDPOINT", "URL already registered: " + request.getUrl(), 409);
