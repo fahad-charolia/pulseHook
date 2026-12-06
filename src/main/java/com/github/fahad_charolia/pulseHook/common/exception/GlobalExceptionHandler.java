@@ -7,7 +7,13 @@ import lombok.Data;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.HttpMediaTypeNotSupportedException;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -61,6 +67,37 @@ public class GlobalExceptionHandler {
     @ResponseStatus(HttpStatus.SERVICE_UNAVAILABLE)
     public ErrorResponse handleCircuitOpen(CircuitBreakerOpenException ex) {
         return new ErrorResponse("CIRCUIT_OPEN", ex.getMessage(), null);
+    }
+
+    // Client mistakes must be 4xx, not 500: they are not server failures and would pollute error metrics/alerts.
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    @ResponseStatus(HttpStatus.BAD_REQUEST)
+    public ErrorResponse handleUnreadableBody(HttpMessageNotReadableException ex) {
+        return new ErrorResponse("MALFORMED_REQUEST", "Request body is missing or is not valid JSON", null);
+    }
+
+    @ExceptionHandler({MethodArgumentTypeMismatchException.class, MissingServletRequestParameterException.class})
+    @ResponseStatus(HttpStatus.BAD_REQUEST)
+    public ErrorResponse handleBadParameter(Exception ex) {
+        return new ErrorResponse("INVALID_PARAMETER", "A request parameter is missing or has the wrong type", null);
+    }
+
+    @ExceptionHandler(NoResourceFoundException.class)
+    @ResponseStatus(HttpStatus.NOT_FOUND)
+    public ErrorResponse handleUnknownRoute(NoResourceFoundException ex) {
+        return new ErrorResponse("NOT_FOUND", "No such endpoint", null);
+    }
+
+    @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
+    @ResponseStatus(HttpStatus.METHOD_NOT_ALLOWED)
+    public ErrorResponse handleWrongMethod(HttpRequestMethodNotSupportedException ex) {
+        return new ErrorResponse("METHOD_NOT_ALLOWED", "HTTP method " + ex.getMethod() + " is not supported here", null);
+    }
+
+    @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
+    @ResponseStatus(HttpStatus.UNSUPPORTED_MEDIA_TYPE)
+    public ErrorResponse handleWrongContentType(HttpMediaTypeNotSupportedException ex) {
+        return new ErrorResponse("UNSUPPORTED_MEDIA_TYPE", "Content-Type must be application/json", null);
     }
 
     // Catch-all for unexpected server errors
