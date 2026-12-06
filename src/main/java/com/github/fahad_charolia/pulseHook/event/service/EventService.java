@@ -19,6 +19,8 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import tools.jackson.databind.ObjectMapper;
 
 import java.nio.charset.StandardCharsets;
@@ -60,6 +62,9 @@ public class EventService {
             return PublishEventResponse.duplicate(existingEvent);
         }
 
+        // If this transaction does not commit, give the idempotency key back (see IdempotencyService.release).
+        releaseIdempotencyKeyUnlessCommitted(tenant.getTenantId(), eventRequest.getIdempotencyKey(), idem.getNewEventId());
+
         // 3. Build and persist the event
         WebhookEvent event = new WebhookEvent();
         event.setEventId(idem.getNewEventId()); // ID was generated inside checkAndSet
@@ -70,7 +75,9 @@ public class EventService {
         event.setStatus(EventStatus.PENDING);
 
         try {
-            eventRepository.save(event);
+            // saveAndFlush: run the INSERT now so a unique-constraint violation is thrown HERE (and caught
+            // below) instead of at commit time, after this try/catch has already been left.
+            eventRepository.saveAndFlush(event);
         } catch (DataIntegrityViolationException ex) {
 
             if (isUniqueConstraintViolation(ex)) {
@@ -86,10 +93,9 @@ public class EventService {
             throw ex;
         }
 
-        // Publish to Kafka AFTER the DB transaction commits.
-        // If Kafka is down: the event sits in PostgreSQL as PENDING.
-        // RetryScheduler will find it within 30s and republish.
-        // eventPublisher.publishEvent() is intentionally non-blocking (async callback).
+        // EventPublisher defers the actual Kafka send until this transaction has committed.
+        // If Kafka is down: the event sits in PostgreSQL as PENDING and the recovery scheduler
+        // republishes it. The send itself is non-blocking (async callback).
         eventPublisher.publishEvent(event, 1, null);
 
         log.info("Event ingested: id={} type={} tenant={}", event.getEventId(), event.getEventType(), tenant.getTenantId());
@@ -111,6 +117,18 @@ public class EventService {
     public boolean checkEventBelongsToTenant(String eventId, Tenant tenant) {
         String tenantId = tenant.getTenantId();
         return eventRepository.existsByTenantTenantIdAndEventId(tenantId, eventId);
+    }
+
+    private void releaseIdempotencyKeyUnlessCommitted(String tenantId, String idempotencyKey, String eventId) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) return;
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCompletion(int status) {
+                if (status != STATUS_COMMITTED) {
+                    idempotencyService.release(tenantId, idempotencyKey, eventId);
+                }
+            }
+        });
     }
 
     private boolean isUniqueConstraintViolation(DataIntegrityViolationException ex) {
