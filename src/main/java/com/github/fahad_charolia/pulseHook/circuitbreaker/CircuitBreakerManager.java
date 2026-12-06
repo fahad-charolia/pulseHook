@@ -1,5 +1,6 @@
 package com.github.fahad_charolia.pulseHook.circuitbreaker;
 
+import com.github.fahad_charolia.pulseHook.config.PulseHookProperties;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.micrometer.tagged.TaggedCircuitBreakerMetrics;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -19,10 +20,14 @@ public class CircuitBreakerManager {
     private final CircuitBreakerStateStore stateStore;
     private final CircuitBreakerEventListener eventListener;
     private final MeterRegistry meterRegistry;
+    private final PulseHookProperties properties;
 
     // One CB per endpoint_id — ConcurrentHashMap is the in-memory cache.
     // Redis is the durable, cross-instance source of truth.
     private final ConcurrentHashMap<String, CircuitBreaker> localCache = new ConcurrentHashMap<>();
+
+    // When this instance last compared an endpoint's breaker with Redis (throttles the Redis reads).
+    private final ConcurrentHashMap<String, Long> lastSyncNanos = new ConcurrentHashMap<>();
 
     @PostConstruct
     public void initMetricsBinding(){
@@ -36,7 +41,7 @@ public class CircuitBreakerManager {
     }
 
     public CircuitBreaker getOrCreate(String endpointId){
-        return localCache.computeIfAbsent(endpointId, id-> {
+        CircuitBreaker breaker = localCache.computeIfAbsent(endpointId, id-> {
             CircuitBreaker circuitBreaker = circuitBreakerRegistry.circuitBreaker(id);
 
             // On first creation in this JVM instance, restore state from Redis.
@@ -54,6 +59,45 @@ public class CircuitBreakerManager {
 
             return circuitBreaker;
         });
+
+        // Another instance may have opened/closed this circuit since we last looked (or an admin reset it).
+        syncFromStoreIfDue(endpointId, breaker);
+        return breaker;
+    }
+
+    // Adopt the shared (Redis) state when it differs from the local one, at most once per sync-interval.
+    // Without this, instances only read Redis at first use and each would keep hammering a dead endpoint
+    // until its own sliding window filled up.
+    void syncFromStoreIfDue(String endpointId, CircuitBreaker breaker) {
+        long interval = properties.getCircuitbreaker().getSyncInterval().toNanos();
+        long now = System.nanoTime();
+        Long last = lastSyncNanos.get(endpointId);
+        if (interval > 0 && last != null && now - last < interval) return;
+        lastSyncNanos.put(endpointId, now);
+
+        String stored = stateStore.getState(endpointId); // null when absent or Redis unreachable
+        if (stored == null) return;
+
+        CircuitBreaker.State local = breaker.getState();
+        if (local.name().equals(stored)) return;
+
+        switch (stored) {
+            case "OPEN" -> {
+                if (local == CircuitBreaker.State.CLOSED || local == CircuitBreaker.State.HALF_OPEN) {
+                    breaker.transitionToOpenState();
+                }
+            }
+            case "HALF_OPEN" -> {
+                if (local == CircuitBreaker.State.OPEN) breaker.transitionToHalfOpenState();
+            }
+            case "CLOSED" -> {
+                if (local == CircuitBreaker.State.OPEN || local == CircuitBreaker.State.HALF_OPEN) {
+                    breaker.transitionToClosedState();
+                }
+            }
+            default -> { }
+        }
+        log.info("Circuit breaker for endpoint={} synced from shared state: {} -> {}", endpointId, local, stored);
     }
 
     public String getState(String endpointId) {

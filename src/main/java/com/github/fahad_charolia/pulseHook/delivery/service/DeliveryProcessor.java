@@ -15,15 +15,30 @@ import com.github.fahad_charolia.pulseHook.retry.dto.BackoffStrategy;
 import com.github.fahad_charolia.pulseHook.retry.service.BackoffCalculator;
 import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
-import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 
+/**
+ * Delivers one Kafka message to its target endpoint(s).
+ * <p>
+ * Three phases, so that NO database connection or transaction is held while waiting for a customer's server
+ * (an HTTP call can take up to the read timeout; holding a pooled connection that long starves the whole app):
+ * <ol>
+ *   <li><b>Plan</b> (short reads): resolve target endpoints and skip those already delivered.</li>
+ *   <li><b>Deliver</b> (no transaction): one HTTP call per endpoint, guarded by that endpoint's circuit breaker.</li>
+ *   <li><b>Record</b> (one short transaction): attempt rows, DLQ messages (sent after commit) and the event's
+ *       final status — all or nothing.</li>
+ * </ol>
+ * If the process dies between phase 2 and 3 nothing was recorded, the event is still PENDING and the recovery job
+ * republishes it; the success guard in phase 1 prevents double-delivery to endpoints that did succeed and were recorded.
+ */
 @Service
 @Slf4j
 @RequiredArgsConstructor
@@ -38,47 +53,61 @@ public class DeliveryProcessor {
     private final BackoffCalculator backoffCalculator;
     private final CircuitBreakerManager circuitBreakerManager;
     private final MetricsService metricService;
+    private final TransactionTemplate transactionTemplate;
 
-    @Transactional
+    // What happened to one endpoint during this delivery pass.
+    private enum Outcome { DELIVERED, RETRY_SCHEDULED, DEAD_LETTERED }
+
+    // Result of phase 2 for one endpoint; phase 3 turns it into rows.
+    private record EndpointResult(WebhookEndpoint endpoint, boolean alreadyDelivered, boolean circuitOpen, DeliveryResult result) { }
+
     public void processDelivery(WebhookEventMessage eventMessage) {
         String eventId = eventMessage.getEventId();
         String tenantId = eventMessage.getTenantId();
-        int attemptNumber = eventMessage.getAttemptNumber();
 
-        // 1. Mark event as PROCESSING to prevent duplicate delivery by another worker
-        eventRepository.updateStatus(eventId, EventStatus.PROCESSING);
-
-        // 2. Resolve delivery targets:
-        //      targetEndpointId is null  → first delivery, fan-out to all matching endpoints
-        //      targetEndpointId is set   → retry, deliver to that ONE endpoint only
+        // ── Phase 1: plan ────────────────────────────────────────────────
         List<WebhookEndpoint> targetEndpoints = resolveTargets(eventMessage, tenantId);
 
         if (targetEndpoints.isEmpty()) {
-            // No endpoints subscribed — mark delivered (nothing to do)
-            eventRepository.updateStatus(eventId, EventStatus.DELIVERED);
+            // No endpoints subscribed — nothing to do
+            transactionTemplate.executeWithoutResult(tx -> eventRepository.updateStatus(eventId, EventStatus.DELIVERED));
             return;
         }
 
-        boolean allSucceeded = true;
-
-        // 3. Deliver to each endpoint independently
+        // ── Phase 2: deliver (no transaction, no DB connection held) ─────
+        List<EndpointResult> results = new ArrayList<>(targetEndpoints.size());
         for (WebhookEndpoint endpoint : targetEndpoints) {
-            boolean ok = deliverToEndpoint(eventMessage, endpoint);
-            if(!ok) {
-                allSucceeded = false;
+            results.add(callEndpoint(eventMessage, endpoint));
+        }
+
+        // ── Phase 3: record (single short transaction) ───────────────────
+        transactionTemplate.executeWithoutResult(tx -> record(eventMessage, results));
+    }
+
+    private void record(WebhookEventMessage eventMessage, List<EndpointResult> results) {
+        boolean anyRetryScheduled = false;
+        boolean anyDeadLettered = false;
+
+        for (EndpointResult r : results) {
+            switch (recordOutcome(eventMessage, r)) {
+                case RETRY_SCHEDULED -> anyRetryScheduled = true;
+                case DEAD_LETTERED -> anyDeadLettered = true;
+                case DELIVERED -> { }
             }
         }
 
-        // 4. Update event status once all endpoints have been processed
-        eventRepository.updateStatus(eventId, allSucceeded ? EventStatus.DELIVERED : EventStatus.FAILED);
+        // Final event status. Retries still pending win (FAILED keeps the event in the retry pipeline);
+        // otherwise a dead-lettered endpoint must not be overwritten by a generic FAILED.
+        EventStatus finalStatus = anyRetryScheduled ? EventStatus.FAILED
+                : anyDeadLettered ? EventStatus.DEAD_LETTERED
+                : EventStatus.DELIVERED;
+        eventRepository.updateStatus(eventMessage.getEventId(), finalStatus);
     }
 
     private List<WebhookEndpoint> resolveTargets(WebhookEventMessage message, String tenantId) {
         if (message.isRetry()) {
-            // Targeted retry — fetch only the specific endpoint that failed.
-            // Also check isActive: the endpoint may have been deactivated between
-            // the original delivery and this retry. If deactivated, return empty
-            // so we don't deliver to a removed endpoint.
+            // Targeted retry — fetch only the specific endpoint that failed. Also check isActive: the endpoint may
+            // have been deactivated since; then deliver nothing.
             return endpointRepository
                     .findByEndpointIdAndTenantTenantIdAndIsActiveTrue(message.getTargetEndpointId(), tenantId)
                     .map(List::of)
@@ -95,76 +124,92 @@ public class DeliveryProcessor {
                 .toList();
     }
 
-    private boolean deliverToEndpoint(WebhookEventMessage eventMessage, WebhookEndpoint endpoint) {
+    // Phase 2 for one endpoint.
+    private EndpointResult callEndpoint(WebhookEventMessage eventMessage, WebhookEndpoint endpoint) {
         String eventId = eventMessage.getEventId();
-        String tenantId = eventMessage.getTenantId();
         String endpointId = endpoint.getEndpointId();
-        int attemptNumber = eventMessage.getAttemptNumber();
 
-        // Per-endpoint idempotency guard.
-        // Protects against Kafka redelivery: if the worker delivered successfully
-        // but crashed before committing the offset, Kafka will redeliver the message.
-        // The SUCCESS row in delivery_attempts means we skip and return true,
-        // so the event is eventually marked DELIVERED without double-delivering.
-        if (attemptRepository.existsByEventEventIdAndEndpointEndpointIdAndStatus(eventId, endpoint.getEndpointId(), DeliveryAttemptStatus.SUCCESS)) {
-            log.info("Skipping already-delivered endpoint={} event={}", endpoint.getEndpointId(), eventId);
-            return true;
+        // Per-endpoint idempotency guard. Protects against Kafka redelivery: if the worker delivered successfully
+        // but crashed before committing the offset, Kafka redelivers the message. The SUCCESS row in
+        // delivery_attempts means we skip, so the event is eventually marked DELIVERED without double-delivering.
+        if (attemptRepository.existsByEventEventIdAndEndpointEndpointIdAndStatus(eventId, endpointId, DeliveryAttemptStatus.SUCCESS)) {
+            log.info("Skipping already-delivered endpoint={} event={}", endpointId, eventId);
+            return new EndpointResult(endpoint, true, false, null);
         }
 
         CircuitBreaker circuitBreaker = circuitBreakerManager.getOrCreate(endpointId);
-
-        DeliveryResult result;
         try {
-            // executeSupplier throws CallNotPermittedException when circuit is OPEN.
-            // This is caught below and treated as a transient failure — scheduled for retry.
-            // No HTTP call is made; worker thread freed immediately.
-            result = deliveryService.deliver(eventMessage, endpoint, circuitBreaker);
+            // executeSupplier throws CallNotPermittedException when the circuit is OPEN: no HTTP call is made and
+            // the worker thread is freed immediately (multi-tenant isolation).
+            DeliveryResult result = deliveryService.deliver(eventMessage, endpoint, circuitBreaker);
+            metricService.recordDeliveryAttempt(endpointId, eventMessage.getTenantId(), result);
+            return new EndpointResult(endpoint, false, false, result);
         } catch (CallNotPermittedException ex) {
-            // Circuit is OPEN — no HTTP call was made.
-            // Record ONE attempt row (with null http_status_code) and schedule retry.
-            // Worker thread is freed immediately —
-            //      this is the key benefit of the circuit breaker for multi-tenant isolation.
             log.warn("Circuit OPEN - fast fail for endpointId={} and eventId={}", endpointId, eventId);
-            metricService.recordCircuitOpenFastFail(endpointId, tenantId);
+            metricService.recordCircuitOpenFastFail(endpointId, eventMessage.getTenantId());
+            return new EndpointResult(endpoint, false, true, null);
+        }
+    }
 
-            BackoffStrategy backoffStrategy = resolveBackoffStrategy(endpoint);
-            Instant nextRetry = backoffCalculator.nextRetryAt(attemptNumber, backoffStrategy);
-            attemptService.scheduleRetryCircuitOpen(eventMessage, endpoint, attemptNumber, nextRetry);
-            return false;
+    // Phase 3 for one endpoint (inside the recording transaction).
+    private Outcome recordOutcome(WebhookEventMessage eventMessage, EndpointResult r) {
+        WebhookEndpoint endpoint = r.endpoint();
+        String eventId = eventMessage.getEventId();
+        String endpointId = endpoint.getEndpointId();
+        int attemptNumber = eventMessage.getAttemptNumber();
+
+        if (r.alreadyDelivered()) {
+            return Outcome.DELIVERED;
         }
 
-        // Record metrics regardless of outcome
-        metricService.recordDeliveryAttempt(endpointId, eventMessage.getTenantId(), result);
+        if (r.circuitOpen()) {
+            // Record ONE attempt row (null http_status_code) and schedule the retry.
+            Instant nextRetry = backoffCalculator.nextRetryAt(attemptNumber, resolveBackoffStrategy(endpoint));
+            attemptService.scheduleRetryCircuitOpen(eventMessage, endpoint, attemptNumber, nextRetry);
+            return Outcome.RETRY_SCHEDULED;
+        }
+
+        DeliveryResult result = r.result();
 
         if (result.isSuccess()) {
-            attemptService.recordAttempt(eventMessage, endpoint, eventMessage.getAttemptNumber(), result);
-            log.info("Delivered event={} endpoint={} status={}", eventId, endpoint.getEndpointId(), result.getHttpStatusCode());
-            return true;
-        } else if (result.isPermanentFailure()) {
-            // 4xx or DNS/SSL error — do NOT retry. Publish to DLQ.
-            attemptService.recordAttempt(eventMessage, endpoint, eventMessage.getAttemptNumber(), result);
-            log.warn("Permanent failure event={} endpoint={} reason={}", eventId, endpoint.getEndpointId(), result.getFailureReason());
-            eventRepository.updateStatus(eventId, EventStatus.DEAD_LETTERED);
-            eventPublisher.publishToDlq(WebhookEventMessage.from(eventRepository.findById(eventId).orElseThrow(), attemptNumber, endpointId));
-            return false;
-        } else {
-            // Transient failure (5xx or timeout) — schedule retry with backoff
-            int maxAttempts = resolveMaxAttempts(endpoint);
-
-            if (attemptNumber >= maxAttempts) {
-                attemptService.recordAttempt(eventMessage, endpoint, eventMessage.getAttemptNumber(), result);
-                log.warn("Max attempts reached event={} endpoint={} — sending to DLQ", eventId, endpoint.getEndpointId());
-                eventRepository.updateStatus(eventId, EventStatus.DEAD_LETTERED);
-                eventPublisher.publishToDlq(WebhookEventMessage.from(eventRepository.findById(eventId).orElseThrow(), attemptNumber,  endpointId));
-            } else {
-                BackoffStrategy backoffStrategy = BackoffStrategy.valueOf(endpoint.getRetryPolicy().get("backoff").asString("EXPONENTIAL"));
-                Instant nextRetry = backoffCalculator.nextRetryAt(attemptNumber, backoffStrategy);
-                attemptService.scheduleRetry(eventMessage, endpoint, attemptNumber, result, nextRetry);
-                log.info("Retry scheduled event={} attempt={} nextAt={}", eventId, attemptNumber + 1, nextRetry);
-            }
-            return false;
+            attemptService.recordAttempt(eventMessage, endpoint, attemptNumber, result);
+            log.info("Delivered event={} endpoint={} status={}", eventId, endpointId, result.getHttpStatusCode());
+            return Outcome.DELIVERED;
         }
 
+        if (result.isPermanentFailure()) {
+            // 4xx or DNS/SSL error — do NOT retry. Publish to DLQ.
+            attemptService.recordAttempt(eventMessage, endpoint, attemptNumber, result);
+            log.warn("Permanent failure event={} endpoint={} reason={}", eventId, endpointId, result.getFailureReason());
+            eventPublisher.publishToDlq(dlqMessage(eventMessage, endpointId));
+            return Outcome.DEAD_LETTERED;
+        }
+
+        // Transient failure (5xx or timeout) — retry with backoff, unless attempts are exhausted
+        if (attemptNumber >= resolveMaxAttempts(endpoint)) {
+            attemptService.recordAttempt(eventMessage, endpoint, attemptNumber, result);
+            log.warn("Max attempts reached event={} endpoint={} — sending to DLQ", eventId, endpointId);
+            eventPublisher.publishToDlq(dlqMessage(eventMessage, endpointId));
+            return Outcome.DEAD_LETTERED;
+        }
+
+        Instant nextRetry = backoffCalculator.nextRetryAt(attemptNumber, resolveBackoffStrategy(endpoint));
+        attemptService.scheduleRetry(eventMessage, endpoint, attemptNumber, result, nextRetry);
+        log.info("Retry scheduled event={} attempt={} nextAt={}", eventId, attemptNumber + 1, nextRetry);
+        return Outcome.RETRY_SCHEDULED;
+    }
+
+    // Same payload as the message being processed, but addressed to the endpoint that failed.
+    private WebhookEventMessage dlqMessage(WebhookEventMessage original, String endpointId) {
+        return WebhookEventMessage.builder()
+                .eventId(original.getEventId())
+                .tenantId(original.getTenantId())
+                .eventType(original.getEventType())
+                .payload(original.getPayload())
+                .idempotencyKey(original.getIdempotencyKey())
+                .attemptNumber(original.getAttemptNumber())
+                .targetEndpointId(endpointId)
+                .build();
     }
 
     private int resolveMaxAttempts(WebhookEndpoint endpoint) {
