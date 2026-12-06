@@ -1,6 +1,9 @@
 package com.github.fahad_charolia.pulseHook.retry.worker;
 
+import com.github.fahad_charolia.pulseHook.common.lock.DbAdvisoryLock;
 import com.github.fahad_charolia.pulseHook.delivery.domain.DeliveryAttempt;
+import com.github.fahad_charolia.pulseHook.config.PulseHookProperties;
+import com.github.fahad_charolia.pulseHook.delivery.worker.RecoveryCooldown;
 import com.github.fahad_charolia.pulseHook.delivery.worker.StuckEventDetector;
 import com.github.fahad_charolia.pulseHook.event.domain.WebhookEvent;
 import com.github.fahad_charolia.pulseHook.event.domain.enums.EventStatus;
@@ -24,21 +27,33 @@ import java.util.List;
 @Slf4j
 public class RetryScheduler {
 
-    private static final int BATCH_SIZE = 100; // Process at max 100 entries per tick
+    // Advisory-lock keys: only one instance in the cluster runs each job per tick.
+    private static final long LOCK_PROCESS_RETRIES = 7_001L;
+    private static final long LOCK_RECOVER_STUCK   = 7_002L;
 
     private final WebhookEventRepository eventRepository;
     private final DeliveryAttemptRepository attemptRepository;
     private final EventPublisher eventPublisher;
     private final StuckEventDetector stuckEventDetector;
+    private final DbAdvisoryLock advisoryLock;
+    private final RecoveryCooldown recoveryCooldown;
+    private final PulseHookProperties properties;
 
     // Runs every 30 seconds. fixedDelay (not fixedRate) ensures no overlap:
     //      next execution starts 30s AFTER the previous one completes.
-    @Scheduled(fixedDelay = 30_000)
+    @Scheduled(fixedDelayString = "${pulsehook.retry.poll-interval:30s}")
     @Transactional
     public void processRetries(){
+        // With several instances every one of them runs this method. Without the lock they would
+        // select the same due rows and republish duplicates. Held until this transaction ends.
+        if (!advisoryLock.tryLock(LOCK_PROCESS_RETRIES)) {
+            log.debug("Retry scheduler: another instance holds the lock, skipping tick");
+            return;
+        }
+
         OffsetDateTime now =  OffsetDateTime.now(ZoneOffset.UTC);
 
-        List<DeliveryAttempt> due = attemptRepository.findRetriableAttempts(now, PageRequest.of(0, BATCH_SIZE));
+        List<DeliveryAttempt> due = attemptRepository.findRetriableAttempts(now, PageRequest.of(0, properties.getRetry().getBatchSize()));
 
         if (due.isEmpty()) return;
 
@@ -56,7 +71,7 @@ public class RetryScheduler {
             }
 
             int nextAttemptNumber = attempt.getAttemptNumber() + 1;
-            log.info("Republishing event={} attempt={}", event, nextAttemptNumber);
+            log.info("Republishing event={} attempt={}", event.getEventId(), nextAttemptNumber);
 
             // Set PENDING before publish so the event isn't picked up
             // by another worker while this publish is in-flight.
@@ -82,9 +97,14 @@ public class RetryScheduler {
     //   1. Zero attempt rows  → first Kafka publish never confirmed
     //   2. Has attempt rows, no future nextRetryAt → retry publish failed
     // Runs every 60 seconds.
-    @Scheduled(fixedDelay = 60_000)
+    @Scheduled(fixedDelayString = "${pulsehook.recovery.poll-interval:60s}")
     @Transactional
     public void recoverStuckEvents () {
+        if (!advisoryLock.tryLock(LOCK_RECOVER_STUCK)) {
+            log.debug("Recovery scheduler: another instance holds the lock, skipping tick");
+            return;
+        }
+
         List<StuckEvent> stuck = stuckEventDetector.detect();
 
         if (stuck.isEmpty()) return;
@@ -92,6 +112,11 @@ public class RetryScheduler {
         log.warn("Recovery scheduler: {} stuck events found", stuck.size());
 
         stuck.forEach(se -> {
+            // Skip events republished recently: they are probably just waiting in Kafka, not stuck.
+            if (!recoveryCooldown.tryAcquire(se.getEvent().getEventId(), se.getNextAttemptNumber(), se.getTargetEndpointId())) {
+                log.debug("Recovery cooldown active for event={}, skipping", se.getEvent().getEventId());
+                return;
+            }
             log.warn("Recovering event={} endpoint={} attempt={} reason={}",
                     se.getEvent().getEventId(),
                     se.getTargetEndpointId(),
