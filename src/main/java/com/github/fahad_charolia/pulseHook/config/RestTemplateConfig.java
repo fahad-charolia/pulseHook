@@ -1,27 +1,26 @@
 package com.github.fahad_charolia.pulseHook.config;
 
-import org.springframework.beans.factory.annotation.Value;
+import lombok.RequiredArgsConstructor;
+import org.springframework.boot.http.client.HttpRedirects;
+import org.springframework.boot.restclient.RestTemplateBuilder;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.boot.restclient.RestTemplateBuilder;
 import org.springframework.web.client.RestTemplate;
 
-import java.time.Duration;
-
 @Configuration
+@RequiredArgsConstructor
 public class RestTemplateConfig {
 
-    @Value("${pulseHook.delivery.connect-timeout:5_000}")
-    private long deliveryConnectTimeout;
-
-    @Value("${pulseHook.delivery.read-timeout:10_000}")
-    private long deliveryReadTimeout;
+    private final PulseHookProperties properties;
 
     @Bean
     public RestTemplate restTemplate(RestTemplateBuilder builder) {
+        PulseHookProperties.Delivery delivery = properties.getDelivery();
+        // Never follow redirects: a customer URL could 302 to an internal address and bypass the SSRF check.
         return builder
-                .connectTimeout(Duration.ofSeconds(deliveryConnectTimeout))
-                .readTimeout(Duration.ofSeconds(deliveryReadTimeout))
+                .redirects(HttpRedirects.DONT_FOLLOW)
+                .connectTimeout(delivery.getConnectTimeout())
+                .readTimeout(delivery.getReadTimeout())
                 .build();
     }
 

@@ -22,8 +22,29 @@ pulsehook:
   admin:
     token: test-admin-token
 
+  kafka:
+    partitions: 3
+
+  # Tests create/delete tenants that reuse one API key, so verifications must not be cached.
+  auth:
+    cache-ttl: 0s
+
+  # WireMock runs on localhost / a Docker host address.
+  ssrf:
+    allow-private-networks: true
+
   retry:
     base-delay-ms: 10000
+    poll-interval: 3s       # fast ticks so retry tests do not wait 30s
+
+  # RetrySchedulerIT backdates a stuck event by 30s; anything younger than 20s is left alone.
+  recovery:
+    stuck-after: 20s
+    cooldown: 10s
+    poll-interval: 5s
+
+  circuitbreaker:
+    sync-interval: 0s
 
 resilience4j:
   circuitbreaker:

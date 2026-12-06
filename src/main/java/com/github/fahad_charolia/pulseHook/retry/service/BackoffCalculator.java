@@ -1,66 +1,70 @@
 package com.github.fahad_charolia.pulseHook.retry.service;
 
+import com.github.fahad_charolia.pulseHook.config.PulseHookProperties;
 import com.github.fahad_charolia.pulseHook.retry.dto.BackoffStrategy;
-import org.springframework.beans.factory.annotation.Value;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.security.SecureRandom;
 import java.time.Instant;
-import java.util.Random;
+import java.util.random.RandomGenerator;
 
 @Component
 public class BackoffCalculator {
 
-    @Value("${pulsehook.retry.base-delay-ms:60000}")
-    private long BASE_DELAY_MS; // 1 minute default base
     private static final double EXPONENTIAL_MULTIPLIER = 5.0;
-    private static final long MAX_DELAY_MS = 3 * 60 * 60 * 1000L;  // 3 hours cap
-    private static final Random RANDOM = new SecureRandom();
+
+    private final long baseDelayMs;
+    private final long maxDelayMs;
+    private final RandomGenerator random;
+
+    @Autowired
+    public BackoffCalculator(PulseHookProperties properties) {
+        this(properties.getRetry().getBaseDelayMs(), properties.getRetry().getMaxDelay().toMillis(), new SecureRandom());
+    }
+
+    // Test seam: deterministic randomness and explicit bounds.
+    public BackoffCalculator(long baseDelayMs, long maxDelayMs, RandomGenerator random) {
+        this.baseDelayMs = baseDelayMs;
+        this.maxDelayMs = maxDelayMs;
+        this.random = random;
+    }
 
     /**
      * Calculates the exact instant the next retry attempt should occur.
-     * * @param attemptNumber  The current attempt index (1-based, where 1 is the initial dispatch)
-     * @param strategy       The chosen strategy (EXPONENTIAL, LINEAR, FIXED)
-     * @return Instant       The exact timestamp for scheduling execution
+     *
+     * @param attemptNumber The current attempt index (1-based, where 1 is the initial dispatch)
+     * @param strategy      The chosen strategy (EXPONENTIAL, LINEAR, FIXED)
      */
     public Instant nextRetryAt(int attemptNumber, BackoffStrategy strategy) {
         long targetDelayMs = delayMillis(attemptNumber, strategy);
 
         long finalDelayMs;
         if (strategy == BackoffStrategy.FIXED) {
-            // Fixed delay typically bypasses heavy jitter to honor user strict windows
+            // Fixed delay bypasses jitter to honour strict windows
             finalDelayMs = targetDelayMs;
         } else {
-            // Full Jitter: random value between 0 and the calculated strategy ceiling
-            // Essential for breaking up thundering herd retry spikes on destination servers
-            finalDelayMs = (long) (RANDOM.nextDouble() * targetDelayMs);
+            // Full jitter: random value between 0 and the strategy ceiling. Breaks up thundering-herd retry
+            // spikes on destination servers.
+            finalDelayMs = (long) (random.nextDouble() * targetDelayMs);
         }
 
         return Instant.now().plusMillis(finalDelayMs);
     }
 
-    /**
-     * Deterministic calculation used to find the upper bound/ceiling of the backoff window.
-     * Also directly leveraged inside Unit/Integration testing suites.
-     */
+    /** Deterministic ceiling of the backoff window for the given attempt (before jitter). */
     public long delayMillis(int attemptNumber, BackoffStrategy strategy) {
-        // Attempt 1 means the first real failure. It corresponds to computing the delay for Attempt 2.
-        // We use (attemptNumber - 1) to remain consistent with your existing sequence bounds.
+        // Attempt 1 is the first real failure and yields the delay before attempt 2, hence (attemptNumber - 1).
         int step = Math.max(0, attemptNumber - 1);
 
-        long rawDelay = switch (strategy) {
-            case EXPONENTIAL ->
-                    (long) (BASE_DELAY_MS * Math.pow(EXPONENTIAL_MULTIPLIER, step));
-
-            case LINEAR ->
-                    BASE_DELAY_MS * (step + 1); // Attempt 1 -> 1m, Attempt 2 -> 2m, Attempt 3 -> 3m
-
-            case FIXED ->
-                    BASE_DELAY_MS; // Every single retry happens exactly after the base delay configuration
+        double rawDelay = switch (strategy) {
+            case EXPONENTIAL -> baseDelayMs * Math.pow(EXPONENTIAL_MULTIPLIER, step);
+            case LINEAR -> (double) baseDelayMs * (step + 1);
+            case FIXED -> baseDelayMs;
         };
 
-        // Enforce the maximum system threshold boundary cap
-        return Math.min(rawDelay, MAX_DELAY_MS);
+        // Compare as double so a huge exponent cannot overflow a long before the cap is applied.
+        return (long) Math.min(rawDelay, (double) maxDelayMs);
     }
 
 }

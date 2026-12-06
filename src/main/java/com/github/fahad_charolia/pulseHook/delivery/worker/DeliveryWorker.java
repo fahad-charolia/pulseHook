@@ -16,8 +16,8 @@ public class DeliveryWorker {
     private final DeliveryProcessor deliveryProcessor;
 
     @KafkaListener(
-            topics = "webhook-events",
-            groupId = "delivery-workers",
+            topics = "${pulsehook.kafka.topic:webhook-events}",
+            groupId = "${pulsehook.kafka.delivery-group-id:delivery-workers}",
             containerFactory = "webhookKafkaListenerContainerFactory"
     )
     public void processEvent(WebhookEventMessage eventMessage, Acknowledgment acknowledgment) {

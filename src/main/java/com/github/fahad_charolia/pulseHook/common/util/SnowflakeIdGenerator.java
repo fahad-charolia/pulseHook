@@ -1,5 +1,6 @@
 package com.github.fahad_charolia.pulseHook.common.util;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -27,7 +28,15 @@ public class SnowflakeIdGenerator {
     private volatile long lastTimestamp = -1L;
     private volatile long sequence = 0L;
 
-    SnowflakeIdGenerator(@Value("${snowflake.node-id:1}") Long nodeId, @Value("${snowflake.custom-epoch:"+DEFAULT_CUSTOM_EPOCH+"}") Long customEpoch) {
+    // Spring constructor: the node id comes from NodeIdAllocator (explicit setting, Redis lease or host-name hash).
+    @Autowired
+    public SnowflakeIdGenerator(NodeIdAllocator allocator, @Value("${snowflake.custom-epoch:" + DEFAULT_CUSTOM_EPOCH + "}") Long customEpoch) {
+        this(allocator.nodeId(), customEpoch);
+    }
+
+    // Plain constructor (used by tests): a null node id is derived from the host name.
+    SnowflakeIdGenerator(Long configuredNodeId, Long customEpoch) {
+        long nodeId = configuredNodeId != null ? configuredNodeId : NodeIdAllocator.hostnameHash();
         if (nodeId < 0 || nodeId > maxNodeId) {
             throw new IllegalArgumentException(String.format("NodeId must be between %d and %d", 0, maxNodeId));
         }

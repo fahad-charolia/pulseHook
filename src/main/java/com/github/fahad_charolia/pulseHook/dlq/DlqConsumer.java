@@ -18,8 +18,8 @@ public class DlqConsumer {
     private final WebhookEventRepository eventRepository;
 
     @KafkaListener(
-            topics           = "webhook-events.DLQ",
-            groupId          = "dlq-processor",
+            topics           = "${pulsehook.kafka.dlq-topic:webhook-events.DLQ}",
+            groupId          = "${pulsehook.kafka.dlq-group-id:dlq-processor}",
             containerFactory = "webhookKafkaListenerContainerFactory"
     )
     @Transactional

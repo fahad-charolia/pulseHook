@@ -2,6 +2,11 @@ spring:
   application:
     name: pulseHook
 
+  # Schema is migrated by the Liquibase init container (docker/docker-compose.yaml), not by the app.
+  # Overridden to true in application-dev.yaml and in tests.
+  liquibase:
+    enabled: false
+
   jpa:
     hibernate:
       ddl-auto: validate
@@ -9,6 +14,7 @@ spring:
       hibernate:
         dialect: org.hibernate.dialect.PostgreSQLDialect
 
+  # Everything under spring.kafka.* is honoured (bootstrap servers, SASL/SSL via properties, offsets, concurrency ...).
   kafka:
     producer:
       key-serializer: org.apache.kafka.common.serialization.StringSerializer
@@ -21,29 +27,93 @@ spring:
     consumer:
       key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
       value-deserializer: org.springframework.kafka.support.serializer.JacksonJsonDeserializer
-      auto-offset-reset: latest
-      enabled-auto-commit: false
+      # earliest: a brand-new consumer group (new environment, renamed group) still receives events published
+      # before its first poll. Safe because delivery is guarded per endpoint by the SUCCESS-attempt check.
+      auto-offset-reset: earliest
+      enable-auto-commit: false
       properties:
         spring.json.trusted.packages: "com.github.fahad_charolia.pulseHook.messaging"
     listener:
       ack-mode: MANUAL_IMMEDIATE
       concurrency: 3
 
+  # Max time Spring waits for each shutdown phase (HTTP drain, Kafka listeners finishing their current message).
+  lifecycle:
+    timeout-per-shutdown-phase: 30s
+
 server:
   port: 8080
+  # Finish in-flight requests on SIGTERM (rolling deploys) instead of cutting them off.
+  shutdown: graceful
 
-scheduling:
-  enabled: true
-
-pulseHook:
+# ---------------------------------------------------------------------------------------------
+# PulseHook settings. Every value can be overridden by an environment variable using Spring's
+# relaxed binding, e.g. pulsehook.kafka.partitions -> PULSEHOOK_KAFKA_PARTITIONS.
+# Durations accept 500ms, 30s, 5m, 2h, PT30S. The values below are the defaults.
+# ---------------------------------------------------------------------------------------------
+pulsehook:
   admin:
-    token: ${PULSEHOOK_ADMIN_TOKEN}
+    token: ${PULSEHOOK_ADMIN_TOKEN}       # required
+
   kafka:
     topic: webhook-events
     dlq-topic: webhook-events.DLQ
+    delivery-group-id: delivery-workers
+    dlq-group-id: dlq-processor
+    create-topics: true                    # false when the cluster owner manages topics
+    partitions: 6                          # = max parallel consumers across ALL instances
+    dlq-partitions: 1
+    replication-factor: 1                  # use 3 on a real multi-broker cluster
+
   delivery:
-    connect-timeout: 5000
-    read-timeout: 10000
+    connect-timeout: 5s
+    read-timeout: 10s
+    max-response-body-chars: 4096
+
+  retry:
+    base-delay-ms: 60000
+    max-delay: 3h
+    batch-size: 100
+    poll-interval: 30s
+
+  recovery:                                # safety net for events whose Kafka publish was lost
+    stuck-after: 5m                        # must exceed your worst-case consumer lag
+    cooldown: 5m                           # min time between two recovery republishes of one event
+    batch-size: 50
+    poll-interval: 60s
+
+  ratelimit:
+    fail-open: true                        # Redis down: true = accept requests, false = answer 503
+    free-per-minute: 100
+    pro-per-minute: 10000
+    enterprise-per-minute: 0               # <= 0 means unlimited
+
+  auth:
+    cache-ttl: 60s                         # 0s disables the API-key verification cache
+    cache-max-size: 10000
+
+  ssrf:                                    # guards customer-supplied endpoint URLs
+    enabled: true
+    allow-private-networks: false          # true only for local development / trusted networks
+    require-https: false
+    allowed-hosts: []
+    blocked-hosts: []
+
+  scheduling:
+    enabled: true                          # false on API-only instances (jobs are cluster-safe either way)
+
+  circuitbreaker:
+    sync-interval: 5s                      # how often an instance re-reads a circuit's shared state
+
+  metrics:
+    tenant-tag: true
+    endpoint-tag: false                    # high cardinality; enable only with few endpoints
+    queue-gauge-refresh-seconds: 60
+
+logging:
+  level:
+    org.apache.kafka.clients.NetworkClient: ERROR
+    org.apache.kafka.clients.admin.internals.AdminMetadataManager: ERROR
 
 management:
   endpoints:
@@ -53,9 +123,25 @@ management:
   endpoint:
     health:
       show-details: always
+      cache:
+        time-to-live: 10s
+      probes:
+        enabled: true
+      group:
+        # Liveness = "the JVM is alive": no remote checks, so a Kafka/DB blip never restarts the pod.
+        liveness:
+          include: livenessState
+        # Readiness = "send me traffic": the dependencies we cannot work without.
+        readiness:
+          include: readinessState,db,pulseHook
   metrics:
     tags:
       application: pulsehook  # adds application=pulsehook tag to all metrics
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
+      percentiles:
+        http.server.requests: 0.5,0.95,0.99
 
 resilience4j:
   circuitbreaker:
