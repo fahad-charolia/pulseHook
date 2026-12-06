@@ -40,6 +40,7 @@ public interface WebhookEventRepository extends JpaRepository<WebhookEvent, Stri
           SELECT 1 FROM DeliveryAttempt a
           WHERE a.event = e
       )
+      AND NOT EXISTS (SELECT 1 FROM OutboxMessage o WHERE o.eventId = e.eventId)
     """)
     List<WebhookEvent> findNeverDeliveredEvents(OffsetDateTime cutoff, Pageable pageable);
 
@@ -59,6 +60,7 @@ public interface WebhookEventRepository extends JpaRepository<WebhookEvent, Stri
             AND a2.nextRetryAt IS NOT NULL
             AND a2.nextRetryAt > :now
       )
+      AND NOT EXISTS (SELECT 1 FROM OutboxMessage o WHERE o.eventId = e.eventId)
     """)
     List<WebhookEvent> findStuckRetryingEvents(OffsetDateTime cutoff, OffsetDateTime now, Pageable pageable);
 

@@ -64,6 +64,14 @@ pulsehook:
     partitions: 6                          # = max parallel consumers across ALL instances
     dlq-partitions: 1
     replication-factor: 1                  # use 3 on a real multi-broker cluster
+    partition-key: TENANT_SPREAD           # TENANT = strict per-tenant order | TENANT_SPREAD = busy tenants use several partitions | EVENT = no ordering
+    spread-buckets: 4                      # partitions one tenant can use (TENANT_SPREAD)
+
+  outbox:                                  # messages are stored with the data, then relayed to Kafka
+    poll-interval: 500ms                   # safety-net poll; a commit also wakes the relay at once
+    batch-size: 100
+    send-timeout: 20s
+    max-batches-per-run: 20
 
   delivery:
     connect-timeout: 5s

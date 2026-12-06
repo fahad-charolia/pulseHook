@@ -39,6 +39,7 @@ public class PulseHookProperties {
     @Valid private CircuitBreaker circuitbreaker = new CircuitBreaker();
     @Valid private Metrics metrics = new Metrics();
     @Valid private NodeId nodeId = new NodeId();
+    @Valid private Outbox outbox = new Outbox();
 
     @Getter @Setter
     public static class Admin {
@@ -59,6 +60,21 @@ public class PulseHookProperties {
         @Min(1) private int partitions = 6;
         @Min(1) private int dlqPartitions = 1;
         @Min(1) private short replicationFactor = 1;
+
+        /**
+         * What the Kafka record key (and therefore the partition) is made of.
+         * TENANT: all of a tenant's events share one partition => strict per-tenant order, but one busy tenant is
+         *         limited to ONE consumer thread.
+         * TENANT_SPREAD (default): a tenant's events are spread over {@code spreadBuckets} partitions => a busy
+         *         tenant gets up to that many consumer threads; order is only kept within a bucket.
+         * EVENT: every event is keyed by its own id => best balance, no ordering at all.
+         * Retries of one event always land in the same bucket as its first attempt.
+         */
+        @NotNull private PartitionKey partitionKey = PartitionKey.TENANT_SPREAD;
+        /** Number of partitions one tenant can spread over (TENANT_SPREAD only). 1 behaves like TENANT. */
+        @Min(1) private int spreadBuckets = 4;
+
+        public enum PartitionKey { TENANT, TENANT_SPREAD, EVENT }
     }
 
     @Getter @Setter
@@ -163,5 +179,18 @@ public class PulseHookProperties {
         private Strategy strategy = Strategy.AUTO;
         /** A crashed instance's id becomes reusable after this long. Renewed every third of it. */
         @NotNull private Duration leaseTtl = Duration.ofSeconds(30);
+    }
+
+    /** Transactional outbox: messages are stored with the business data and relayed to Kafka afterwards. */
+    @Getter @Setter
+    public static class Outbox {
+        /** Pause between relay polls. A commit also wakes the relay at once, so this is only the safety-net interval. */
+        @NotNull private Duration pollInterval = Duration.ofMillis(500);
+        /** Rows relayed per transaction. */
+        @Min(1) private int batchSize = 100;
+        /** Max time to wait for the broker to acknowledge one batch. */
+        @NotNull private Duration sendTimeout = Duration.ofSeconds(20);
+        /** Upper bound on consecutive batches per run, so one run cannot monopolise the thread. */
+        @Min(1) private int maxBatchesPerRun = 20;
     }
 }

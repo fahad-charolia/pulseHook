@@ -2,110 +2,64 @@ package com.github.fahad_charolia.pulseHook.messaging;
 
 import com.github.fahad_charolia.pulseHook.config.PulseHookProperties;
 import com.github.fahad_charolia.pulseHook.event.domain.WebhookEvent;
-import com.github.fahad_charolia.pulseHook.event.domain.enums.EventStatus;
-import com.github.fahad_charolia.pulseHook.event.repository.WebhookEventRepository;
+import com.github.fahad_charolia.pulseHook.outbox.OutboxMessage;
+import com.github.fahad_charolia.pulseHook.outbox.OutboxRelay;
+import com.github.fahad_charolia.pulseHook.outbox.OutboxRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
-import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.ObjectMapper;
 
+/**
+ * Hands messages to Kafka through the transactional outbox.
+ * <p>
+ * Instead of sending to Kafka, the message is INSERTED into {@code outbox_messages} in the caller's own database
+ * transaction. The insert commits or rolls back together with the business change (new event, scheduled retry,
+ * recorded attempt), so the two can no longer disagree. {@link OutboxRelay} then publishes the row and deletes it;
+ * if the application crashes first, the row is still there and is published after restart.
+ */
 @Service
 @RequiredArgsConstructor
 @Slf4j
 public class EventPublisher {
 
-    private final KafkaTemplate<String, WebhookEventMessage> kafkaTemplate;
-    private final WebhookEventRepository eventRepository;
-    private final TransactionTemplate transactionTemplate;
+    private final OutboxRepository outboxRepository;
+    private final OutboxRelay outboxRelay;
+    private final PartitionKeyResolver partitionKeyResolver;
+    private final ObjectMapper objectMapper;
     private final PulseHookProperties properties;
 
-    // Publish a new event (attempt #1) or a retry (attempt #N).
-    // Partition key = tenant_id → all events for the same tenant land on the same
-    // partition → delivery ordering is preserved per tenant.
+    /** Queue a new event (attempt #1) or a retry (attempt #N) for delivery. */
     public void publishEvent(WebhookEvent event, int attemptNumber, String endpointId) {
-        // Build the message NOW (inside the caller's transaction, entity still attached) ...
-        WebhookEventMessage eventMessage = WebhookEventMessage.from(event, attemptNumber, endpointId);
-
-        // ... but only send it once the transaction has COMMITTED. Sending earlier lets a worker consume
-        // the message before the event/attempt rows are visible to it, and sends messages for work that
-        // is later rolled back.
-        runAfterCommit(() -> send(eventMessage));
+        enqueue(properties.getKafka().getTopic(), WebhookEventMessage.from(event, attemptNumber, endpointId));
     }
 
-    private void send(WebhookEventMessage eventMessage) {
-        String eventId = eventMessage.getEventId();
-        int attemptNumber = eventMessage.getAttemptNumber();
-        try {
-            kafkaTemplate.send(properties.getKafka().getTopic(), eventMessage.getTenantId(), eventMessage)
-                .whenComplete((result, ex) -> {
-                    if (ex != null) {
-                        // Kafka rejected the send even after producer retries.
-                        // Roll status back to FAILED so StuckEventDetector picks it
-                        // up on the next recovery tick.
-                        // For attempt 1 (no attempt rows yet), the neverDelivered query finds it.
-                        // For attempt N, the stuckRetrying query finds it (nextRetryAt was already cleared before publish).
-                        log.error("Kafka publish failed for event={} attempt={} — rolling back to FAILED", eventId, attemptNumber, ex);
-                        safeSetFailed(eventId);
-                    } else {
-                        log.debug("Published event {} to partition {}", eventId, result.getRecordMetadata().partition());
-                    }
-                });
-        } catch (Exception ex) {
-            // send() can also fail synchronously (serialization error, metadata timeout when Kafka is down).
-            log.error("Kafka send threw for event={} attempt={} — rolling back to FAILED", eventId, attemptNumber, ex);
-            safeSetFailed(eventId);
-        }
-    }
-
-    // Publish to DLQ when max attempts exhausted
+    /** Queue a message for the dead-letter topic (attempts exhausted or permanent failure). */
     public void publishToDlq(WebhookEventMessage eventMessage) {
-        runAfterCommit(() -> {
-            try {
-                kafkaTemplate.send(properties.getKafka().getDlqTopic(), eventMessage.getTenantId(), eventMessage)
-                        .whenComplete((result, ex) -> {
-                            if (ex != null) {
-                                log.error("Failed to publish event {} to DLQ", eventMessage.getEventId(), ex);
-                            }
-                        });
-            } catch (Exception ex) {
-                log.error("Failed to publish event {} to DLQ", eventMessage.getEventId(), ex);
-            }
-        });
+        enqueue(properties.getKafka().getDlqTopic(), eventMessage);
     }
 
-    // Run the action after the current transaction commits (dropped if it rolls back).
-    // With no transaction active, run immediately.
-    private void runAfterCommit(Runnable action) {
-        if (TransactionSynchronizationManager.isSynchronizationActive()
-                && TransactionSynchronizationManager.isActualTransactionActive()) {
+    private void enqueue(String topic, WebhookEventMessage message) {
+        OutboxMessage row = new OutboxMessage();
+        row.setTopic(topic);
+        // Retries of one event reuse the same key, so they stay on the first attempt's partition.
+        row.setMessageKey(partitionKeyResolver.keyFor(message.getTenantId(), message.getEventId()));
+        row.setEventId(message.getEventId());
+        row.setPayload(objectMapper.writeValueAsString(message));
+        outboxRepository.save(row);
+
+        // Wake the relay as soon as the row is visible; without this it would only notice on its next poll.
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                 @Override
                 public void afterCommit() {
-                    action.run();
+                    outboxRelay.wake();
                 }
             });
         } else {
-            action.run();
+            outboxRelay.wake();
         }
     }
-
-    // Kafka callbacks run on Kafka's internal thread pool — not a Spring
-    // transaction thread. A plain @Transactional method won't work here.
-    // TransactionTemplate creates an explicit transaction on the current thread.
-    private void safeSetFailed(String eventId) {
-        try {
-            transactionTemplate.execute(tx -> {
-                eventRepository.updateStatus(eventId, EventStatus.FAILED);
-                return null;
-            });
-        } catch (Exception ex) {
-            // DB update itself failed. StuckEventDetector will find this event
-            // on its next tick via the status + timing heuristics.
-            log.error("Failed to set FAILED status for event={}", eventId, ex);
-        }
-    }
-
 }
