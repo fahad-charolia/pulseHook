@@ -8,4 +8,26 @@
         http://www.liquibase.org/xml/ns/dbchangelog
         https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
 
+    <!-- Transactional outbox: Kafka messages are written in the same transaction as the business change and
+         relayed to Kafka afterwards, so a crash can no longer lose a message. -->
+    <changeSet id="004-outbox-messages" author="fahad">
+        <createTable tableName="outbox_messages">
+            <column name="id" type="BIGINT" autoIncrement="true">
+                <constraints primaryKey="true" nullable="false"/>
+            </column>
+            <column name="topic" type="VARCHAR(255)"><constraints nullable="false"/></column>
+            <column name="message_key" type="VARCHAR(255)"><constraints nullable="false"/></column>
+            <column name="event_id" type="VARCHAR(50)"><constraints nullable="false"/></column>
+            <column name="payload" type="TEXT"><constraints nullable="false"/></column>
+            <column name="attempts" type="INT" defaultValueNumeric="0"><constraints nullable="false"/></column>
+            <column name="last_error" type="VARCHAR(1000)"/>
+            <column name="created_at" type="TIMESTAMP WITH TIME ZONE" defaultValueComputed="CURRENT_TIMESTAMP">
+                <constraints nullable="false"/>
+            </column>
+        </createTable>
+        <createIndex tableName="outbox_messages" indexName="idx_outbox_event_id">
+            <column name="event_id"/>
+        </createIndex>
+    </changeSet>
+
 </databaseChangeLog>

@@ -8,16 +8,25 @@
         http://www.liquibase.org/xml/ns/dbchangelog
         https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
 
-    <changeSet id="001" author="fahad" runOnChange="true">
-        <sqlFile path="01_create_tables.sql" relativeToChangelogFile="true"/>
+    <changeSet id="001" author="fahad">
+        <!-- Converted from UTF-16 to UTF-8, which changes the checksum. Databases that already ran this
+             changeSet must not re-run the DDL, so any previously stored checksum is accepted. -->
+        <validCheckSum>ANY</validCheckSum>
+        <sqlFile path="01_create_tables.sql" relativeToChangelogFile="true" encoding="UTF-8"/>
     </changeSet>
 
-    <changeSet id="002" author="fahad" runOnChange="true">
-        <sqlFile path="02_create_constraints.sql" relativeToChangelogFile="true"/>
+    <changeSet id="002" author="fahad">
+        <!-- Converted from UTF-16 to UTF-8, which changes the checksum. Databases that already ran this
+             changeSet must not re-run the DDL, so any previously stored checksum is accepted. -->
+        <validCheckSum>ANY</validCheckSum>
+        <sqlFile path="02_create_constraints.sql" relativeToChangelogFile="true" encoding="UTF-8"/>
     </changeSet>
 
-    <changeSet id="003" author="fahad" runOnChange="true">
-        <sqlFile path="03_create_indexes.sql" relativeToChangelogFile="true"/>
+    <changeSet id="003" author="fahad">
+        <!-- Converted from UTF-16 to UTF-8, which changes the checksum. Databases that already ran this
+             changeSet must not re-run the DDL, so any previously stored checksum is accepted. -->
+        <validCheckSum>ANY</validCheckSum>
+        <sqlFile path="03_create_indexes.sql" relativeToChangelogFile="true" encoding="UTF-8"/>
     </changeSet>
 
 </databaseChangeLog>
