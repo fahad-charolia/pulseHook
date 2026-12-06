@@ -1,0 +1,17 @@
+# Keep the build context small and free of local-only or secret files.
+.git
+.gitignore
+.idea
+.claude
+.vscode
+target
+docs
+aws
+loadtest
+docker
+liquibase/liquibase.local.properties
+**/.env
+**/*.env
+HELP.md
+*.md
+!pom.xml
