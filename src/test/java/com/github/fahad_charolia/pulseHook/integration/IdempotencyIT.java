@@ -54,6 +54,27 @@ class IdempotencyIT extends BaseIntegrationTest {
     }
 
     @Test
+    void duplicateKey_whenRedisForgotIt_isCaughtByTheDatabaseAndAnsweredCleanly() {
+        String key = "idem-redis-miss-" + UUID.randomUUID();
+        var first = restTemplate.exchange("/api/v1/events", HttpMethod.POST,
+                new HttpEntity<>(publishEventBody("payment.succeeded", key), bearerHeaders()),
+                new ParameterizedTypeReference<Map<String, Object>>() {});
+
+        // Simulate Redis being down/flushed: the idempotency claim is gone, only the DB constraint remains.
+        redisTemplate.delete("idempotency:" + testTenant.getTenantId() + ":" + key);
+
+        var second = restTemplate.exchange("/api/v1/events", HttpMethod.POST,
+                new HttpEntity<>(publishEventBody("payment.succeeded", key), bearerHeaders()),
+                new ParameterizedTypeReference<Map<String, Object>>() {});
+
+        assertThat(first.getStatusCode()).isEqualTo(HttpStatus.ACCEPTED);
+        assertThat(second.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(second.getBody().get("event_id")).isEqualTo(first.getBody().get("event_id"));
+        assertThat(second.getBody().get("duplicate")).isEqualTo(true);
+        assertThat(eventRepository.count()).isEqualTo(1);
+    }
+
+    @Test
     void sameIdempotencyKey_differentTenants_treatedAsDifferentEvents() {
         // Create second tenant
         Tenant tenant2 = new Tenant();

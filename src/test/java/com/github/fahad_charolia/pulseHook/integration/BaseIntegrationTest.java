@@ -127,7 +127,7 @@ public abstract class BaseIntegrationTest {
     void tearDownBase() {
         // Clean up in reverse FK order to avoid constraint violations.
         // delivery_attempts → webhook_events → webhook_endpoints → tenants
-        outboxRepository.deleteAll();
+        outboxRepository.deleteAllInBatch();   // one DELETE: the relay may be deleting the same rows concurrently
         attemptRepository.deleteAll();
         eventRepository.deleteAll();
         endpointRepository.deleteAll();
