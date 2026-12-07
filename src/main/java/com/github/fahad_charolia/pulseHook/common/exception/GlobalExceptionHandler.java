@@ -5,9 +5,11 @@ import com.github.fahad_charolia.pulseHook.ratelimit.RateLimitStatus;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.transaction.CannotCreateTransactionException;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -98,6 +100,14 @@ public class GlobalExceptionHandler {
     @ResponseStatus(HttpStatus.UNSUPPORTED_MEDIA_TYPE)
     public ErrorResponse handleWrongContentType(HttpMediaTypeNotSupportedException ex) {
         return new ErrorResponse("UNSUPPORTED_MEDIA_TYPE", "Content-Type must be application/json", null);
+    }
+
+    // Database / Redis unreachable: a temporary outage, not a bug. 503 tells clients and load balancers to retry later.
+    @ExceptionHandler({DataAccessResourceFailureException.class, CannotCreateTransactionException.class})
+    @ResponseStatus(HttpStatus.SERVICE_UNAVAILABLE)
+    public ErrorResponse handleBackingServiceDown(Exception ex) {
+        log.error("A backing service is unavailable: {}", ex.getMessage());
+        return new ErrorResponse("SERVICE_UNAVAILABLE", "A required service is temporarily unavailable, please retry shortly", null);
     }
 
     // Catch-all for unexpected server errors

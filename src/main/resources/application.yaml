@@ -7,6 +7,12 @@ spring:
   liquibase:
     enabled: false
 
+  datasource:
+    hikari:
+      # Fail fast when the database is unreachable (default is 30 s): requests answer 503 quickly and
+      # the readiness probe reports DOWN instead of hanging.
+      connection-timeout: 5000
+
   jpa:
     hibernate:
       ddl-auto: validate

@@ -9,6 +9,7 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DataAccessException;
 import org.jspecify.annotations.NonNull;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
@@ -28,7 +29,15 @@ public class TenantAuthFilter extends OncePerRequestFilter {
 
             ApiKeyParser.ParsedApiKey apiKey = apiKeyParser.parse(request.getHeader(ApiKeyParser.AUTHORIZATION_HEADER));
 
-            Tenant tenant = tenantAuthenticator.authenticate(apiKey);
+            Tenant tenant;
+            try {
+                tenant = tenantAuthenticator.authenticate(apiKey);
+            } catch (DataAccessException ex) {
+                // The tenant lookup needs the database. Filters run before the exception handler, so answer here:
+                // a temporary outage is 503 (retry later), not an unexplained 500.
+                sendUnavailable(response);
+                return;
+            }
 
             TenantContext.setCurrentTenant(tenant);
 
@@ -44,6 +53,15 @@ public class TenantAuthFilter extends OncePerRequestFilter {
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
         return request.getRequestURI().startsWith("/api/v1/internal/admin/");
+    }
+
+    private void sendUnavailable(HttpServletResponse response) throws IOException {
+        response.setStatus(503);
+        response.setHeader("Retry-After", "5");
+        response.setContentType("application/json");
+        response.getWriter().write("""
+            {"error": "SERVICE_UNAVAILABLE", "message": "A required service is temporarily unavailable, please retry shortly"}
+            """);
     }
 
     private void sendUnauthorized(HttpServletResponse response, String msg) throws IOException {
