@@ -78,6 +78,7 @@ pulsehook:
     batch-size: 100
     send-timeout: 20s
     max-batches-per-run: 20
+    metrics-refresh: 10s                   # how often the outbox backlog gauges are refreshed
 
   delivery:
     connect-timeout: 5s

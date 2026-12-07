@@ -1,0 +1,44 @@
+# Alert rules for PulseHook. Loaded by prometheus.yml. View them at http://localhost:9090/alerts.
+# Thresholds are starting points: tune them to your traffic.
+groups:
+  - name: pulsehook
+    rules:
+      - alert: OutboxBacklogGrowing
+        # Events are accepted but not leaving the system: Kafka is down or unreachable, or the relay is stuck.
+        expr: pulsehook_outbox_oldest_age_seconds > 120
+        for: 2m
+        labels: { severity: critical }
+        annotations:
+          summary: "Outbox messages are waiting more than 2 minutes"
+          description: "The oldest outbox row is {{ $value }}s old. Check Kafka and the app logs for 'Outbox publish failed'."
+
+      - alert: OutboxPublishFailing
+        expr: pulsehook_outbox_failing > 0
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: "Outbox rows keep failing to publish"
+          description: "{{ $value }} rows failed at least once. A broker outage or a row that can never be sent."
+
+      - alert: OutboxLarge
+        expr: pulsehook_outbox_size > 5000
+        for: 5m
+        labels: { severity: warning }
+        annotations:
+          summary: "More than 5000 messages in the outbox"
+          description: "{{ $value }} messages are queued. The relay is not keeping up with ingestion."
+
+      - alert: PendingEventsHigh
+        expr: sum(pulsehook_queue_pending) > 10000
+        for: 10m
+        labels: { severity: warning }
+        annotations:
+          summary: "Large backlog of PENDING events"
+          description: "{{ $value }} events are PENDING. Consumers may be lagging or deliveries failing."
+
+      - alert: InstanceDown
+        expr: up{job="pulsehook"} == 0
+        for: 1m
+        labels: { severity: critical }
+        annotations:
+          summary: "A PulseHook instance is not reachable by Prometheus"

@@ -192,5 +192,7 @@ public class PulseHookProperties {
         @NotNull private Duration sendTimeout = Duration.ofSeconds(20);
         /** Upper bound on consecutive batches per run, so one run cannot monopolise the thread. */
         @Min(1) private int maxBatchesPerRun = 20;
+        /** How often the backlog gauges are refreshed. */
+        @NotNull private Duration metricsRefresh = Duration.ofSeconds(10);
     }
 }

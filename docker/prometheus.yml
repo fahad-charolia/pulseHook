@@ -1,6 +1,9 @@
 global:
   scrape_interval: 15s                                      # The polling window interval. Determines how often Prometheus sends an HTTP pull request to your microservice targets to collect new telemetry records
 
+rule_files:
+  - /etc/prometheus/alerts.yml                          # Alert rules (see prometheus-alerts.yml)
+
 scrape_configs:                                             # List of applications Prometheus should monitor, it could be Spring boot, Redis exporter, Kafka exporter, etc.; each one is a job
   - job_name: pulsehook                                     # Label for the job, useful while querying
     static_configs:                                         # Manually configure targets

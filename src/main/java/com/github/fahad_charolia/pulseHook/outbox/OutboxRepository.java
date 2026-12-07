@@ -4,9 +4,17 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.time.OffsetDateTime;
 import java.util.List;
 
 public interface OutboxRepository extends JpaRepository<OutboxMessage, Long> {
+
+    /** Rows that failed to publish at least once (Kafka trouble, or a poison row). */
+    long countByAttemptsGreaterThan(int attempts);
+
+    /** Creation time of the oldest waiting row, or null when the outbox is empty. */
+    @Query("select min(o.createdAt) from OutboxMessage o")
+    OffsetDateTime findOldestCreatedAt();
 
     /**
      * Locks up to {@code limit} oldest rows for the current transaction. SKIP LOCKED makes concurrent relays
