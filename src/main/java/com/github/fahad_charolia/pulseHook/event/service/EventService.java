@@ -19,6 +19,9 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import tools.jackson.databind.ObjectMapper;
@@ -39,6 +42,7 @@ public class EventService {
     private final WebhookEventRepository eventRepository;
     private final ObjectMapper objectMapper;
     private final EventPublisher eventPublisher;
+    private final PlatformTransactionManager transactionManager;
 
     @Transactional
     public PublishEventResponse ingest(Tenant tenant, PublishEventRequest eventRequest) {
@@ -84,9 +88,13 @@ public class EventService {
                 // Redis was unavailable — the DB UNIQUE(tenant_id, idempotency_key)
                 // constraint caught a duplicate that Redis missed.
                 // Re-query to get the original event_id and return it as a clean 200.
-                WebhookEvent existingEvent = eventRepository
+                // PostgreSQL aborts the whole transaction on a constraint violation, so this lookup must run in a
+                // fresh one; querying in the aborted transaction fails with "current transaction is aborted".
+                TransactionTemplate fresh = new TransactionTemplate(transactionManager);
+                fresh.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+                WebhookEvent existingEvent = fresh.execute(status -> eventRepository
                         .findByTenantTenantIdAndIdempotencyKey(tenant.getTenantId(), eventRequest.getIdempotencyKey())
-                        .orElseThrow(() -> ex);
+                        .orElseThrow(() -> ex));
                 log.warn("Redis miss — DB constraint caught duplicate. tenant={} idem_key={} existing_event_id={}", tenant.getTenantId(), eventRequest.getIdempotencyKey(), existingEvent.getEventId());
                 throw new DuplicateEventException(existingEvent);
             }

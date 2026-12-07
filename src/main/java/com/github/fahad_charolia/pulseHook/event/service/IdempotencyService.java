@@ -4,8 +4,7 @@ import com.github.fahad_charolia.pulseHook.event.dto.IdempotencyResult;
 import com.github.fahad_charolia.pulseHook.common.util.SnowflakeIdGenerator;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.hibernate.QueryTimeoutException;
-import org.springframework.data.redis.RedisConnectionFailureException;
+import org.springframework.dao.DataAccessException;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 
@@ -39,7 +38,8 @@ public class IdempotencyService {
             // Key already exists — return the event ID from the original request
             String existingEventId = stringRedisTemplate.opsForValue().get(redisKey);
             return IdempotencyResult.duplicate(existingEventId);
-        } catch (RedisConnectionFailureException | QueryTimeoutException ex) {
+        } catch (DataAccessException ex) {
+            // Any Redis failure (connection refused, command timeout, ...) is a Spring DataAccessException.
             // Redis is unavailable. Log a warning and let the request proceed.
             // The PostgreSQL UNIQUE constraint in EventIngestionService is the
             // durable fallback — it will catch any actual duplicate at the DB level.
