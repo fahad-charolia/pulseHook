@@ -7,7 +7,7 @@ import lombok.Getter;
 public class RateLimitExceededException extends RuntimeException {
     private final RateLimitStatus status;
 
-    public RateLimitExceededException(String message,  RateLimitStatus status) {
+    public RateLimitExceededException(String message, RateLimitStatus status) {
         super(message);
         this.status = status;
     }

@@ -18,7 +18,7 @@ import java.util.List;
  * Every PulseHook-specific knob in one typed, validated place (prefix {@code pulsehook}).
  * <p>
  * Defaults are safe for a single-node deployment; self-hosters override them with YAML or environment
- * variables, e.g. {@code PULSEHOOK_KAFKA_TOPIC_PARTITIONS=12} or {@code PULSEHOOK_RATELIMIT_FAIL_OPEN=false}.
+ * variables, e.g. {@code PULSEHOOK_KAFKA_PARTITIONS=12} or {@code PULSEHOOK_RATELIMIT_FAIL_OPEN=false}.
  * Durations accept {@code 30s}, {@code 5m}, {@code PT1H} ...
  */
 @Getter
