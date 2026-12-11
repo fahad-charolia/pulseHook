@@ -1,5 +1,8 @@
 # PulseHook
 
+[![CI](https://github.com/fahad-charolia/pulseHook/actions/workflows/ci.yml/badge.svg)](https://github.com/fahad-charolia/pulseHook/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
 A multi-tenant webhook delivery engine. Your application sends PulseHook an event once; PulseHook delivers it to
 every webhook URL your customers registered, signs each request, retries failures with backoff, and gives you a
 dead-letter queue, circuit breakers and metrics, so a slow or broken customer endpoint never hurts anyone else.
@@ -20,7 +23,10 @@ more instances need no extra configuration.
 - [Configuration](#configuration)
 - [Running more than one instance](#running-more-than-one-instance)
 - [Operations: health, metrics, alerts](#operations-health-metrics-alerts)
+- [Performance](#performance)
+- [Known limitations](#known-limitations)
 - [Development](#development)
+- [Contributing, security and license](#contributing-security-and-license)
 
 ---
 
@@ -209,6 +215,47 @@ There is nothing else to configure:
 
 ---
 
+## Performance
+
+One measured run, so treat it as a guide and not a promise. Conditions: a single laptop (16 threads) running everything
+(PulseHook, PostgreSQL, Kafka, Redis, the load generator and the receiver), Docker limited to 10 vCPUs, one PulseHook
+instance, 6 Kafka partitions (3 listener threads), a local Python receiver answering `200`, k6 sending at a fixed rate
+for 2 minutes per step with one endpoint per tenant.
+
+| Sent | Accepted | API p95 | Delivered | Duplicates |
+|---|---|---|---|---|
+| 400 events/s | 48,001 | 3 ms | 48,001 | 0 |
+| 800 events/s | 96,001 | 4 ms | 96,001 | 0 |
+| 1,200 events/s | 144,001 | 6 ms | 144,001 | 0 |
+
+- Ingest accepted every step with no errors, so the ingest ceiling was **not** reached; it is at least 1,200 events/s on
+  that hardware.
+- End-to-end delivery sustained roughly **350 events/s**. Above that, events queue (nothing was lost or duplicated) and
+  drain after the load stops. The limiting factor has not been identified yet: it is either the three listener threads
+  or the single Python receiver used in the test.
+- Every event was delivered exactly once in all runs: delivered equals accepted, with zero duplicates.
+
+These numbers come from one machine, one short run per step, and a trivial receiver. They say nothing about a
+production-sized deployment, real network latency, or slow customer endpoints.
+
+---
+
+## Known limitations
+
+PulseHook is a working, tested engine (unit and integration suites run in CI), but it is young. Before relying on it,
+note:
+
+- Delivery is **at-least-once**, not exactly-once, and no ordering is guaranteed. Receivers should de-duplicate on
+  the `X-PulseHook-Event-Id` header.
+- Signing secrets are stored in plain text in the database; see [SECURITY.md](SECURITY.md) for this and other
+  security notes.
+- There is no data-retention job yet: `webhook_events` and `delivery_attempts` grow until you prune them.
+- There is no OpenAPI document and no web UI. The surface is the REST API and Prometheus metrics.
+- Circuit-breaker state is shared across instances through Redis, but each instance keeps its own sliding window.
+- Throughput beyond the numbers above, behaviour over days, and multi-node scaling have not been measured.
+
+---
+
 ## Development
 
 ```bash
@@ -222,3 +269,11 @@ There is nothing else to configure:
 - Settings live in one typed class, `config/PulseHookProperties`. Add new knobs there.
 - Code is organised by feature under `com.github.fahad_charolia.pulseHook`: `tenant`, `endpoint`, `event`, `delivery`,
   `retry`, `dlq`, `circuitbreaker`, `ratelimit`, `security`, `messaging`, `outbox`, `observability`, `config`, `common`.
+
+---
+
+## Contributing, security and license
+
+- Contributions are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md).
+- To report a vulnerability, follow [SECURITY.md](SECURITY.md) (please do not open a public issue).
+- Licensed under the [MIT License](LICENSE). Copyright (c) 2026 Fahad Charolia.
