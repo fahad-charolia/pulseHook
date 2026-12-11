@@ -2,6 +2,7 @@ package com.github.fahad_charolia.pulseHook.outbox;
 
 import com.github.fahad_charolia.pulseHook.config.PulseHookProperties;
 import com.github.fahad_charolia.pulseHook.messaging.WebhookEventMessage;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.support.SendResult;
@@ -30,6 +31,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * Runs from {@code @Scheduled} (safety net, also after restarts) and from {@link #wake()} (right after a commit).
  */
 @Component
+@RequiredArgsConstructor
 @Slf4j
 public class OutboxRelay {
 
@@ -48,16 +50,6 @@ public class OutboxRelay {
         t.setDaemon(true);
         return t;
     });
-
-    public OutboxRelay(OutboxRepository repository, KafkaTemplate<String, WebhookEventMessage> kafkaTemplate,
-                       TransactionTemplate transactionTemplate, ObjectMapper objectMapper,
-                       PulseHookProperties properties) {
-        this.repository = repository;
-        this.kafkaTemplate = kafkaTemplate;
-        this.transactionTemplate = transactionTemplate;
-        this.objectMapper = objectMapper;
-        this.properties = properties;
-    }
 
     /** Ask for an immediate relay run on the relay thread. Cheap and safe to call from any thread. */
     public void wake() {
