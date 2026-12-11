@@ -12,6 +12,13 @@ updates:
       - "/docker"
     schedule:
       interval: weekly
+    ignore:
+      # The project targets Java 21. Do not propose a newer Java runtime image (21 -> 25 and so on).
+      - dependency-name: "eclipse-temurin"
+        update-types: ["version-update:semver-major"]
+      # The maven image tag also encodes the Java version (maven:3.9.x-eclipse-temurin-21-alpine), so a new
+      # tag can silently switch Java. The build uses the Maven wrapper anyway; bump this image by hand.
+      - dependency-name: "maven"
 
   - package-ecosystem: github-actions
     directory: "/"
