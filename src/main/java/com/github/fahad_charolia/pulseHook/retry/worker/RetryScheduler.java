@@ -73,16 +73,11 @@ public class RetryScheduler {
             int nextAttemptNumber = attempt.getAttemptNumber() + 1;
             log.info("Republishing event={} attempt={}", event.getEventId(), nextAttemptNumber);
 
-            // Set PENDING before publish so the event isn't picked up
-            // by another worker while this publish is in-flight.
-            // If Kafka rejects send, EventPublisher rolls it back to FAILED
+            // Status change, cleared retry pointer and the outbox row are written in this one transaction, so they
+            // commit together or not at all. The outbox relay then sends the message to Kafka; if that fails it
+            // retries from the outbox. Clearing nextRetryAt keeps this attempt from being picked up again next tick.
             eventRepository.updateStatus(event.getEventId(), EventStatus.PENDING);
 
-            // Clear nextRetryAt after status update but before publish.
-            // If publish fails → EventPublisher sets status=FAILED.
-            // On next tick, findRetriableAttempts won't find this row
-            // (nextRetryAt is null) but findStuckRetryingEvents will,
-            // via StuckEventDetector. Recovery happens within 60 seconds.
             attempt.setNextRetryAt(null);
             attemptRepository.save(attempt);
 
@@ -91,11 +86,11 @@ public class RetryScheduler {
 
     }
 
-    // Recovery path: events that are stuck PENDING and not in the normal retry pipeline.
-    // These are events where Kafka publish failed silently (fire-and-forget).
+    // Safety net: events that are stuck PENDING with no progress and no outbox row (for example the message was
+    // consumed but the worker died before recording, or an outbox row was dropped as unsendable).
     // StuckEventDetector handles both sub-cases:
-    //   1. Zero attempt rows  → first Kafka publish never confirmed
-    //   2. Has attempt rows, no future nextRetryAt → retry publish failed
+    //   1. Zero attempt rows  → the first delivery never happened
+    //   2. Has attempt rows, no future nextRetryAt → the retry was never delivered
     // Runs every 60 seconds.
     @Scheduled(fixedDelayString = "${pulsehook.recovery.poll-interval:60s}")
     @Transactional
@@ -125,10 +120,10 @@ public class RetryScheduler {
             );
 
             if (se.getTargetEndpointId() == null) {
-                // Case 1: first delivery never reached Kafka — fan-out
+                // Case 1: first delivery never happened — fan-out
                 eventPublisher.publishEvent(se.getEvent(), se.getNextAttemptNumber(), null);
             } else {
-                // Case 2: retry publish failed — targeted to specific endpoint
+                // Case 2: the retry never happened — targeted to the specific endpoint
                 eventPublisher.publishEvent(se.getEvent(), se.getNextAttemptNumber(), se.getTargetEndpointId());
             }
         });

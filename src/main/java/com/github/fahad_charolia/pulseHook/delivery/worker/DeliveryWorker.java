@@ -26,7 +26,8 @@ public class DeliveryWorker {
 
         try{
             deliveryProcessor.processDelivery(eventMessage);
-            // Commit offset ONLY after DB write — crash before this = Kafka redelivers
+            // The offset is acknowledged in the finally block below, so a crash before then makes Kafka redeliver;
+            // the SUCCESS-attempt guard in DeliveryProcessor absorbs the duplicate.
         } catch (Exception e) {
             // Always ack — even on failure we don't want Kafka to redeliver.
             // Retry is managed by next_retry_at in delivery_attempts, not by Kafka.

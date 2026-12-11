@@ -45,7 +45,7 @@ public interface WebhookEventRepository extends JpaRepository<WebhookEvent, Stri
     List<WebhookEvent> findNeverDeliveredEvents(OffsetDateTime cutoff, Pageable pageable);
 
     // Case 2: PENDING, has attempt rows but no future nextRetryAt
-    //   → retry republish failed or scheduler crashed mid-flight
+    //   → the retry never happened (e.g. the outbox row was dropped or the worker died before recording)
     @Query("""
     SELECT DISTINCT e FROM WebhookEvent e
     WHERE e.status IN ('PENDING', 'FAILED')

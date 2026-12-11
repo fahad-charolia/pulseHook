@@ -29,13 +29,13 @@ public class StuckEventDetector {
 
         List<StuckEvent> stuck = new ArrayList<>();
 
-        // Case 1 — first publish never reached Kafka (zero attempt rows)
+        // Case 1 — no delivery ever happened (zero attempt rows, no outbox row)
         eventRepository.findNeverDeliveredEvents(cutoff, page)
                 .stream()
                 .map(StuckEvent::neverDelivered)
                 .forEach(stuck::add);
 
-        // Case 2 — retry republish failed or scheduler crashed mid-flight
+        // Case 2 — the retry never happened (worker died before recording, or the outbox row was dropped)
         // (PENDING/FAILED + has attempt rows + no future nextRetryAt)
         eventRepository.findStuckRetryingEvents(cutoff, now, page)
                 .forEach(event -> attemptRepository.findFailedAttemptsWithNoRetryScheduled(event.getEventId())

@@ -33,7 +33,7 @@ import java.util.List;
  * <ol>
  *   <li><b>Plan</b> (short reads): resolve target endpoints and skip those already delivered.</li>
  *   <li><b>Deliver</b> (no transaction): one HTTP call per endpoint, guarded by that endpoint's circuit breaker.</li>
- *   <li><b>Record</b> (one short transaction): attempt rows, DLQ messages (sent after commit) and the event's
+ *   <li><b>Record</b> (one short transaction): attempt rows, DLQ messages (written to the outbox) and the event's
  *       final status — all or nothing.</li>
  * </ol>
  * If the process dies between phase 2 and 3 nothing was recorded, the event is still PENDING and the recovery job

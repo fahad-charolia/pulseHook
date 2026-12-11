@@ -101,9 +101,8 @@ public class EventService {
             throw ex;
         }
 
-        // EventPublisher defers the actual Kafka send until this transaction has committed.
-        // If Kafka is down: the event sits in PostgreSQL as PENDING and the recovery scheduler
-        // republishes it. The send itself is non-blocking (async callback).
+        // EventPublisher writes an outbox row in this same transaction; OutboxRelay sends it to Kafka after commit.
+        // If Kafka is down the event stays PENDING in PostgreSQL and the row waits in the outbox until Kafka is back.
         eventPublisher.publishEvent(event, 1, null);
 
         log.info("Event ingested: id={} type={} tenant={}", event.getEventId(), event.getEventType(), tenant.getTenantId());
