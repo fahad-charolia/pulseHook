@@ -5,7 +5,7 @@
 services:
 
   prometheus:
-    image: prom/prometheus:latest
+    image: prom/prometheus:v3.16.0
     ports:
       - "9090:9090"
     volumes:
@@ -16,7 +16,7 @@ services:
       - "--storage.tsdb.retention.time=7d"
 
   grafana:
-    image: grafana/grafana:latest
+    image: grafana/grafana:13.4.0
     ports:
       - "3000:3000"
     environment:
