@@ -17,20 +17,24 @@
 	<description>PulseHook is a distributed webhook delivery engine</description>
 	<url>https://github.com/fahad-charolia/pulseHook</url>
 	<licenses>
-		<license/>
+		<license>
+			<name>MIT License</name>
+			<url>https://opensource.org/licenses/MIT</url>
+			<distribution>repo</distribution>
+		</license>
 	</licenses>
 	<developers>
 		<developer>
 			<id>fahad-charolia</id>
 			<name>Fahad Charolia</name>
-			<email>fahadcharolia1@gmail.com</email>
+			<url>https://github.com/fahad-charolia</url>
 		</developer>
 	</developers>
 	<scm>
-		<connection/>
-		<developerConnection/>
-		<tag/>
-		<url/>
+		<connection>scm:git:https://github.com/fahad-charolia/pulseHook.git</connection>
+		<developerConnection>scm:git:git@github.com:fahad-charolia/pulseHook.git</developerConnection>
+		<tag>HEAD</tag>
+		<url>https://github.com/fahad-charolia/pulseHook</url>
 	</scm>
 
 	<properties>
