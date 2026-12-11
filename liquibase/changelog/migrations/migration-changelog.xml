@@ -30,4 +30,18 @@
         </createIndex>
     </changeSet>
 
+    <!-- PROCESSING was never written by the application (the delivery worker no longer marks events before the HTTP
+         call), so remove it from the allowed statuses. Any stray rows are moved back to PENDING first. -->
+    <changeSet id="005-drop-processing-status" author="fahad">
+        <sql>UPDATE webhook_events SET status = 'PENDING' WHERE status = 'PROCESSING'</sql>
+        <sql>ALTER TABLE webhook_events DROP CONSTRAINT IF EXISTS chk_webhook_events_status</sql>
+        <sql>ALTER TABLE webhook_events ADD CONSTRAINT chk_webhook_events_status
+             CHECK (status IN ('PENDING', 'DELIVERED', 'FAILED', 'DEAD_LETTERED'))</sql>
+        <rollback>
+            <sql>ALTER TABLE webhook_events DROP CONSTRAINT IF EXISTS chk_webhook_events_status</sql>
+            <sql>ALTER TABLE webhook_events ADD CONSTRAINT chk_webhook_events_status
+                 CHECK (status IN ('PENDING', 'PROCESSING', 'DELIVERED', 'FAILED', 'DEAD_LETTERED'))</sql>
+        </rollback>
+    </changeSet>
+
 </databaseChangeLog>
