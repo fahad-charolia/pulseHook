@@ -43,7 +43,7 @@
 		<commons-codec.version>1.22.0</commons-codec.version>
 		<resillience4j-springBoot3.version>2.3.0</resillience4j-springBoot3.version>
 		<resillience4j-micrometer.version>2.3.0</resillience4j-micrometer.version>
-		<micrometer-registry-prometheus.version>1.16.5</micrometer-registry-prometheus.version>
+		<micrometer-registry-prometheus.version>1.18.0</micrometer-registry-prometheus.version>
 		<spring-security-crypto.version>7.1.0</spring-security-crypto.version>
 		<testcontainers.version>2.0.5</testcontainers.version>
 		<testcontainers-postgresql.version>2.0.5</testcontainers-postgresql.version>
