@@ -1,0 +1,1109 @@
+openapi: 3.1.0
+info:
+  title: PulseHook API
+  description: |-
+    Multi-tenant webhook delivery engine. Send PulseHook an event once and it delivers it to every matching endpoint your tenant registered: signed with HMAC-SHA256, retried with backoff, protected by per-endpoint circuit breakers, with a dead-letter queue.
+
+    **Delivery is at-least-once.** Receivers should de-duplicate on the `X-PulseHook-Event-Id` header. No ordering is guaranteed.
+
+    **Authentication.** Tenant routes use `Authorization: Bearer <api key>`. The routes under `/api/v1/internal/admin` use the `X-Admin-Token` header.
+
+    **Field names.** Request bodies are camelCase except where noted (for example `retryPolicy.max_attempts`); response bodies are snake_case.
+  license:
+    name: MIT
+    url: https://opensource.org/licenses/MIT
+  version: v1
+servers:
+- url: http://localhost:8080
+  description: Generated server url
+tags:
+- name: Circuit breaker
+  description: Inspect and reset the per-endpoint circuit breaker.
+- name: Tenant administration
+  description: "Operator-only routes: create tenants and rotate their API keys. Authenticated\
+    \ with the admin token, not an API key."
+- name: Events
+  description: Publish events and read their status.
+- name: Endpoints
+  description: Register and manage the webhook URLs that receive your events.
+- name: Dead-letter queue
+  description: "Events that were delivered unsuccessfully for good: retries exhausted\
+    \ or a permanent failure."
+paths:
+  /api/v1/internal/admin/tenants:
+    post:
+      tags:
+      - Tenant administration
+      summary: Create a tenant
+      description: "Creates a tenant and returns its API key **once**. The tier sets\
+        \ the rate limit (FREE, PRO, ENTERPRISE)."
+      operationId: createTenant
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateTenantRequest"
+        required: true
+      responses:
+        "400":
+          description: Bad Request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          description: Service Unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Internal Server Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "201":
+          description: Tenant created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreateTenantResponse"
+        "401":
+          description: Invalid or missing admin token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+      security:
+      - adminToken: []
+  /api/v1/internal/admin/tenants/{tenantId}/api-key/rotate:
+    post:
+      tags:
+      - Tenant administration
+      summary: Rotate a tenant's API key
+      description: Issues a new key (shown once). The old key stops working immediately
+        on this instance and within the cache lifetime (60 s by default) on others.
+      operationId: rotateApiKey
+      parameters:
+      - name: tenantId
+        in: path
+        description: Tenant id
+        required: true
+        schema:
+          type: string
+        example: tn_20983001
+      - name: environment
+        in: query
+        description: "Key environment: `live` or `test`"
+        required: false
+        schema:
+          type: string
+          default: test
+          pattern: ^(live|test)$
+      responses:
+        "400":
+          description: Bad Request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          description: Service Unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Internal Server Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: No such tenant
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "200":
+          description: New API key (shown once)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreateTenantResponse"
+        "401":
+          description: Invalid or missing admin token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+      security:
+      - adminToken: []
+  /api/v1/events:
+    post:
+      tags:
+      - Events
+      summary: Publish an event
+      description: |-
+        Accepts an event and delivers it to every active endpoint of your tenant that subscribes to the event type. Delivery is asynchronous and at-least-once.
+
+        The `idempotencyKey` is remembered per tenant: sending the same key again returns `200` with the original `event_id` and `"duplicate": true`, and the event is not delivered twice.
+      operationId: publishEvent
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PublishEventRequest"
+        required: true
+      responses:
+        "400":
+          description: Bad Request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          description: Service Unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Internal Server Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "202":
+          description: New event accepted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublishEventResponse"
+        "200":
+          description: "Duplicate idempotency key: the original event is returned"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublishEventResponse"
+        "429":
+          description: Rate limit exceeded; see the Retry-After and X-RateLimit-*
+            headers
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: "Missing, malformed or unknown API key"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+      security:
+      - tenantApiKey: []
+  /api/v1/events/{eventId}/retry:
+    post:
+      tags:
+      - Events
+      summary: Retry an event now
+      description: "Replays the failed deliveries of an event immediately, without\
+        \ waiting for the next scheduled retry."
+      operationId: retry
+      parameters:
+      - name: eventId
+        in: path
+        description: Event id
+        required: true
+        schema:
+          type: string
+        example: evt_20983815
+      responses:
+        "400":
+          description: Bad Request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          description: Service Unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Internal Server Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "202":
+          description: Retry queued
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ManualRetryResponse"
+        "404":
+          description: No such event for this tenant
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: "Missing, malformed or unknown API key"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+      security:
+      - tenantApiKey: []
+  /api/v1/endpoints:
+    get:
+      tags:
+      - Endpoints
+      summary: List active endpoints
+      description: Lists this tenant's active endpoints. Signing secrets are never
+        returned.
+      operationId: getEndpoints
+      responses:
+        "400":
+          description: Bad Request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          description: Service Unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Internal Server Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/EndpointSummaryResponse"
+        "401":
+          description: "Missing, malformed or unknown API key"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+      security:
+      - tenantApiKey: []
+    post:
+      tags:
+      - Endpoints
+      summary: Register an endpoint
+      description: |-
+        Registers a URL to receive events of the listed types. The response contains the signing secret **once**: store it, it is never shown again. Every delivery is signed with it (HMAC-SHA256).
+
+        URLs that point at private or loopback addresses are rejected unless the server allows private networks (development only).
+      operationId: registerEndpoint
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RegisterEndpointRequest"
+        required: true
+      responses:
+        "400":
+          description: "Invalid request, or the URL is not allowed"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          description: Service Unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Internal Server Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "201":
+          description: Endpoint registered
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RegisterEndpointResponse"
+        "401":
+          description: "Missing, malformed or unknown API key"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+      security:
+      - tenantApiKey: []
+  /api/v1/endpoints/{endpointId}/circuit/reset:
+    post:
+      tags:
+      - Circuit breaker
+      summary: Reset the circuit
+      description: Closes the circuit immediately so deliveries to the endpoint resume.
+      operationId: resetCircuit
+      parameters:
+      - name: endpointId
+        in: path
+        description: Endpoint id
+        required: true
+        schema:
+          type: string
+        example: ep_20983901
+      responses:
+        "400":
+          description: Bad Request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          description: Service Unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Internal Server Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "204":
+          description: Circuit reset
+        "404":
+          description: No such endpoint for this tenant
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: "Missing, malformed or unknown API key"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+      security:
+      - tenantApiKey: []
+  /api/v1/internal/admin/tenants/{tenantId}:
+    get:
+      tags:
+      - Tenant administration
+      summary: Get a tenant
+      description: Returns the tenant and the prefix of its current API key (never
+        the key itself).
+      operationId: getTenant
+      parameters:
+      - name: tenantId
+        in: path
+        description: Tenant id
+        required: true
+        schema:
+          type: string
+        example: tn_20983001
+      responses:
+        "400":
+          description: Bad Request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          description: Service Unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Internal Server Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: No such tenant
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TenantResponse"
+        "401":
+          description: Invalid or missing admin token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+      security:
+      - adminToken: []
+  /api/v1/events/{eventId}:
+    get:
+      tags:
+      - Events
+      summary: Get an event
+      description: "Returns the event, its current status and every delivery attempt\
+        \ made so far."
+      operationId: getEvent
+      parameters:
+      - name: eventId
+        in: path
+        description: Event id returned when it was published
+        required: true
+        schema:
+          type: string
+        example: evt_20983815
+      responses:
+        "400":
+          description: Bad Request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          description: Service Unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Internal Server Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: No such event for this tenant
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EventResponse"
+        "401":
+          description: "Missing, malformed or unknown API key"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+      security:
+      - tenantApiKey: []
+  /api/v1/events/{eventId}/attempts:
+    get:
+      tags:
+      - Events
+      summary: List delivery attempts
+      description: "Full delivery history of one event: every attempt with its HTTP\
+        \ status, response time and next retry time."
+      operationId: getAttempts
+      parameters:
+      - name: eventId
+        in: path
+        description: Event id
+        required: true
+        schema:
+          type: string
+        example: evt_20983815
+      responses:
+        "400":
+          description: Bad Request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          description: Service Unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Internal Server Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: No such event for this tenant
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/DeliveryAttemptResponse"
+        "401":
+          description: "Missing, malformed or unknown API key"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+      security:
+      - tenantApiKey: []
+  /api/v1/endpoints/{endpointId}/circuit:
+    get:
+      tags:
+      - Circuit breaker
+      summary: Get the circuit state
+      description: "`CLOSED` (delivering), `OPEN` (failing fast after repeated failures)\
+        \ or `HALF_OPEN` (probing). The state is shared across instances."
+      operationId: getCircuitState
+      parameters:
+      - name: endpointId
+        in: path
+        description: Endpoint id
+        required: true
+        schema:
+          type: string
+        example: ep_20983901
+      responses:
+        "400":
+          description: Bad Request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          description: Service Unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Internal Server Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: No such endpoint for this tenant
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CircuitBreakerStatusResponse"
+        "401":
+          description: "Missing, malformed or unknown API key"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+      security:
+      - tenantApiKey: []
+  /api/v1/dlq:
+    get:
+      tags:
+      - Dead-letter queue
+      summary: List dead-lettered events
+      description: "Pages through this tenant's dead-lettered events. Use `POST /api/v1/events/{eventId}/retry`\
+        \ to replay one."
+      operationId: listDlq
+      parameters:
+      - name: page
+        in: query
+        description: Zero-based page number
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 0
+      - name: size
+        in: query
+        description: Page size
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 20
+      responses:
+        "400":
+          description: Bad Request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          description: Service Unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Internal Server Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "200":
+          description: One page of dead-lettered events
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DlqPage"
+        "401":
+          description: "Missing, malformed or unknown API key"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+      security:
+      - tenantApiKey: []
+  /api/v1/endpoints/{endpointId}:
+    delete:
+      tags:
+      - Endpoints
+      summary: Deactivate an endpoint
+      description: Stops delivering to this endpoint. Events already delivered stay
+        in the history.
+      operationId: deactivateEndpoint
+      parameters:
+      - name: endpointId
+        in: path
+        description: Endpoint id
+        required: true
+        schema:
+          type: string
+        example: ep_20983901
+      responses:
+        "400":
+          description: Bad Request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          description: Service Unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Internal Server Error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "204":
+          description: Endpoint deactivated
+        "404":
+          description: No such endpoint for this tenant
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: "Missing, malformed or unknown API key"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+      security:
+      - tenantApiKey: []
+components:
+  schemas:
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: string
+        message:
+          type: string
+        details:
+          type: array
+          items:
+            type: string
+    CreateTenantRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          description: Display name of the tenant
+          example: acme
+          maxLength: 100
+          minLength: 0
+        tier:
+          type: string
+          default: FREE
+          description: "Sets the rate limit: FREE 100/min, PRO 10,000/min, ENTERPRISE\
+            \ unlimited (defaults, configurable)"
+          enum:
+          - FREE
+          - PRO
+          - ENTERPRISE
+        environment:
+          type: string
+          default: test
+          description: Environment of the first API key
+          enum:
+          - live
+          - test
+          pattern: live|test
+      required:
+      - name
+    CreateTenantResponse:
+      type: object
+      properties:
+        tenant_id:
+          type: string
+          example: tn_20983001
+        name:
+          type: string
+        tier:
+          type: string
+          enum:
+          - FREE
+          - PRO
+          - ENTERPRISE
+        api_key:
+          type: string
+          description: "The tenant API key, shown ONLY in this response. Send it as\
+            \ `Authorization: Bearer <key>`."
+          example: pk_live_abc123def456_...
+        created_at:
+          type: string
+          format: date-time
+    PublishEventRequest:
+      type: object
+      properties:
+        eventType:
+          type: string
+          description: "What happened, as `resource.action` in lowercase"
+          example: payment.succeeded
+          minLength: 1
+          pattern: "^[a-z][a-z0-9_]*\\.[a-z][a-z0-9_]*$"
+        payload:
+          description: Any JSON object. It is delivered to receivers unchanged.
+          example:
+            amount: 1000
+            currency: USD
+        idempotencyKey:
+          type: string
+          description: "Unique per tenant for this event, up to 100 characters. Re-sending\
+            \ the same key never creates a second event."
+          example: order-1234
+          maxLength: 100
+          minLength: 0
+      required:
+      - eventType
+      - idempotencyKey
+      - payload
+    PublishEventResponse:
+      type: object
+      properties:
+        event_id:
+          type: string
+          description: Id of the event (the original one for a duplicate)
+          example: evt_20983815
+        status:
+          type: string
+          description: Current status of the event
+          enum:
+          - PENDING
+          - DELIVERED
+          - FAILED
+          - DEAD_LETTERED
+          example: PENDING
+        created_at:
+          type: string
+          format: date-time
+          description: When the event was first accepted
+        duplicate:
+          type: boolean
+          description: Present and true only when the idempotency key was already
+            used; omitted for new events
+          example: true
+    ManualRetryResponse:
+      type: object
+      properties:
+        event_id:
+          type: string
+        status:
+          type: string
+          enum:
+          - PENDING
+          - DELIVERED
+          - FAILED
+          - DEAD_LETTERED
+        republished_to_endpoints:
+          type: array
+          items:
+            type: string
+    RegisterEndpointRequest:
+      type: object
+      properties:
+        url:
+          type: string
+          description: Where deliveries are sent. Must start with http:// or https://
+          example: https://example.com/hooks
+          minLength: 1
+          pattern: ^(http|https)://.*$
+        eventTypes:
+          type: array
+          description: Event types this endpoint receives
+          example:
+          - payment.succeeded
+          items:
+            type: string
+            minLength: 1
+          minItems: 1
+        retryPolicy:
+          $ref: "#/components/schemas/RetryPolicyDto"
+          description: Optional. Defaults to 5 attempts with exponential backoff.
+      required:
+      - eventTypes
+      - url
+    RetryPolicyDto:
+      type: object
+      properties:
+        max_attempts:
+          type: integer
+          format: int32
+          default: 5
+          description: Total delivery attempts before the event is dead-lettered
+          maximum: 10
+          minimum: 1
+        backoff:
+          type: string
+          default: EXPONENTIAL
+          description: How the wait between attempts grows (jitter is always added)
+          enum:
+          - EXPONENTIAL
+          - LINEAR
+          - FIXED
+      required:
+      - backoff
+    RegisterEndpointResponse:
+      type: object
+      properties:
+        active:
+          type: boolean
+        endpoint_id:
+          type: string
+          example: ep_20983901
+        url:
+          type: string
+        event_types:
+          type: array
+          items:
+            type: string
+        is_active:
+          type: boolean
+          description: Whether deliveries are sent to this endpoint
+        signing_secret:
+          type: string
+          description: "Secret used to sign every delivery (HMAC-SHA256). Shown ONLY\
+            \ in this response: store it now."
+          example: whsec_...
+        created_at:
+          type: string
+          format: date-time
+    TenantResponse:
+      type: object
+      properties:
+        tenant_id:
+          type: string
+          example: tn_20983001
+        name:
+          type: string
+        tier:
+          type: string
+          enum:
+          - FREE
+          - PRO
+          - ENTERPRISE
+        api_key_prefix:
+          type: string
+          description: Identifies the current key without revealing it. Cannot be
+            used to authenticate.
+        created_at:
+          type: string
+          format: date-time
+    DeliveryAttemptResponse:
+      type: object
+      properties:
+        attempt_id:
+          type: string
+        endpoint_id:
+          type: string
+        attempt_number:
+          type: integer
+          format: int32
+        status:
+          type: string
+          description: Outcome of this attempt
+          enum:
+          - SUCCESS
+          - FAILED
+          - TIMEOUT
+        http_status_code:
+          type: integer
+          format: int32
+          description: HTTP status returned by the receiver; absent when no response
+            was received (for example a timeout)
+        request_headers:
+          type: object
+          additionalProperties:
+            type: string
+        response_body:
+          type: string
+        response_time_ms:
+          type: integer
+          format: int32
+          description: "Time the receiver took to answer, in milliseconds"
+        next_retry_at:
+          type: string
+          format: date-time
+          description: When the next retry is scheduled; absent for a successful or
+            final attempt
+        attempted_at:
+          type: string
+          format: date-time
+    EventResponse:
+      type: object
+      properties:
+        event_id:
+          type: string
+          example: evt_20983815
+        event_type:
+          type: string
+          example: payment.succeeded
+        status:
+          type: string
+          description: Current status of the event
+          enum:
+          - PENDING
+          - DELIVERED
+          - FAILED
+          - DEAD_LETTERED
+        payload:
+          description: The payload as published
+        created_at:
+          type: string
+          format: date-time
+        total_attempts:
+          type: integer
+          format: int32
+          description: "Number of delivery attempts made so far, across all endpoints"
+        attempts:
+          type: array
+          items:
+            $ref: "#/components/schemas/DeliveryAttemptResponse"
+    EndpointSummaryResponse:
+      type: object
+      properties:
+        active:
+          type: boolean
+        endpoint_id:
+          type: string
+          example: ep_20983901
+        url:
+          type: string
+        event_types:
+          type: array
+          items:
+            type: string
+        is_active:
+          type: boolean
+          description: Whether deliveries are sent to this endpoint
+        created_at:
+          type: string
+          format: date-time
+    CircuitBreakerStatusResponse:
+      type: object
+      properties:
+        endpoint_id:
+          type: string
+        state:
+          type: string
+          description: "CLOSED: delivering. OPEN: failing fast after repeated failures.\
+            \ HALF_OPEN: sending trial requests."
+          enum:
+          - CLOSED
+          - OPEN
+          - HALF_OPEN
+    DlqEventResponse:
+      type: object
+      properties:
+        event_id:
+          type: string
+        event_type:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+    DlqPage:
+      type: object
+      description: One page of dead-lettered events
+      properties:
+        content:
+          type: array
+          description: The events on this page
+          items:
+            $ref: "#/components/schemas/DlqEventResponse"
+        page:
+          $ref: "#/components/schemas/PageInfo"
+          description: Paging information
+    PageInfo:
+      type: object
+      properties:
+        size:
+          type: integer
+          format: int64
+          description: Page size
+          example: 20
+        number:
+          type: integer
+          format: int64
+          description: Zero-based page number
+          example: 0
+        totalElements:
+          type: integer
+          format: int64
+          description: Total events across all pages
+        totalPages:
+          type: integer
+          format: int64
+          description: Total number of pages
+  securitySchemes:
+    tenantApiKey:
+      type: http
+      description: "Tenant API key, shown once when the tenant is created or the key\
+        \ is rotated."
+      scheme: bearer
+      bearerFormat: pk_<live|test>_<prefix>_<secret>
+    adminToken:
+      type: apiKey
+      description: The value of PULSEHOOK_ADMIN_TOKEN. Guards tenant administration
+        only.
+      name: X-Admin-Token
+      in: header
