@@ -1,5 +1,5 @@
 # --- Stage 1: Build the application ---
-FROM maven:3.9.16-eclipse-temurin-21-alpine AS builder
+FROM maven:3.10.0-eclipse-temurin-27-alpine AS builder
 WORKDIR /app
 
 # Copy pom.xml first so the dependency layer is cached until the pom changes.
