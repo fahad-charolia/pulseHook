@@ -1,5 +1,6 @@
 package com.github.fahad_charolia.pulseHook.event.dto;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.github.fahad_charolia.pulseHook.event.domain.WebhookEvent;
@@ -12,18 +13,22 @@ import java.time.OffsetDateTime;
 public class PublishEventResponse {
 
     @JsonProperty("event_id")
+    @Schema(description = "Id of the event (the original one for a duplicate)", example = "evt_20983815")
     private final String eventId;
 
     @JsonProperty("status")
+    @Schema(description = "Current status of the event", allowableValues = {"PENDING", "DELIVERED", "FAILED", "DEAD_LETTERED"}, example = "PENDING")
     private final String status;
 
     @JsonProperty("created_at")
+    @Schema(description = "When the event was first accepted")
     private final OffsetDateTime createdAt;
 
     // Only present (true) when this was a duplicate idempotency key.
     // Omitted entirely (@JsonInclude NON_NULL) for new events — callers
     // should not have to check for false; absence means "new event".
     @JsonProperty("duplicate")
+    @Schema(description = "Present and true only when the idempotency key was already used; omitted for new events", example = "true")
     private final Boolean duplicate;
 
     private PublishEventResponse(String eventId, String status, OffsetDateTime createdAt, Boolean duplicate) {

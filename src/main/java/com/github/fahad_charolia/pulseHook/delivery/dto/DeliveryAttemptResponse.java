@@ -1,5 +1,6 @@
 package com.github.fahad_charolia.pulseHook.delivery.dto;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.github.fahad_charolia.pulseHook.delivery.domain.DeliveryAttempt;
 import lombok.Builder;
@@ -22,9 +23,11 @@ public class DeliveryAttemptResponse {
     private int attemptNumber;
 
     @JsonProperty("status")
+    @Schema(description = "Outcome of this attempt", allowableValues = {"SUCCESS", "FAILED", "TIMEOUT"})
     private String status;
 
     @JsonProperty("http_status_code")
+    @Schema(description = "HTTP status returned by the receiver; absent when no response was received (for example a timeout)")
     private Integer httpStatusCode;
 
      @JsonProperty("request_headers")
@@ -34,9 +37,11 @@ public class DeliveryAttemptResponse {
     private String responseBody;
 
     @JsonProperty("response_time_ms")
+    @Schema(description = "Time the receiver took to answer, in milliseconds")
     private Integer responseTimeMs;
 
     @JsonProperty("next_retry_at")
+    @Schema(description = "When the next retry is scheduled; absent for a successful or final attempt")
     private OffsetDateTime nextRetryAt;
 
     @JsonProperty("attempted_at")

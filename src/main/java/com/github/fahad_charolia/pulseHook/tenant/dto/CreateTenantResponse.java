@@ -1,5 +1,6 @@
 package com.github.fahad_charolia.pulseHook.tenant.dto;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.github.fahad_charolia.pulseHook.tenant.domain.Tenant;
 import com.github.fahad_charolia.pulseHook.tenant.domain.enums.TenantTier;
@@ -13,6 +14,7 @@ import java.time.OffsetDateTime;
 public class CreateTenantResponse {
 
     @JsonProperty("tenant_id")
+    @Schema(example = "tn_20983001")
     private String tenantId;
 
     @JsonProperty("name")
@@ -24,6 +26,7 @@ public class CreateTenantResponse {
     // Plaintext, shown exactly once. Never persisted, never retrievable again
     // after this response — only the bcrypt hash lives in the DB from here on.
     @JsonProperty("api_key")
+    @Schema(description = "The tenant API key, shown ONLY in this response. Send it as `Authorization: Bearer <key>`.", example = "pk_live_abc123def456_...")
     private String apiKey;
 
     @JsonProperty("created_at")

@@ -1,5 +1,6 @@
 package com.github.fahad_charolia.pulseHook.endpoint.dto;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.github.fahad_charolia.pulseHook.endpoint.domain.WebhookEndpoint;
 import lombok.Builder;
@@ -13,6 +14,7 @@ import java.util.List;
 public class EndpointSummaryResponse {
 
     @JsonProperty("endpoint_id")
+    @Schema(example = "ep_20983901")
     private String endpointId;
 
     @JsonProperty("url")
@@ -22,6 +24,7 @@ public class EndpointSummaryResponse {
     private List<String> eventTypes;
 
     @JsonProperty("is_active")
+    @Schema(description = "Whether deliveries are sent to this endpoint")
     private boolean isActive;
 
     // signing_secret intentionally absent — never returned after creation

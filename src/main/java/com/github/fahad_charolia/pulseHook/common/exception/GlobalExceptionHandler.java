@@ -1,5 +1,6 @@
 package com.github.fahad_charolia.pulseHook.common.exception;
 
+import io.swagger.v3.oas.annotations.Hidden;
 import com.github.fahad_charolia.pulseHook.event.dto.PublishEventResponse;
 import com.github.fahad_charolia.pulseHook.ratelimit.RateLimitStatus;
 import lombok.AllArgsConstructor;
@@ -59,6 +60,8 @@ public class GlobalExceptionHandler {
     // Redis-down fallback: DB constraint caught the duplicate.
     // Return 200 (not an error) with the original event_id — same as the
     // normal idempotency path, just via a different detection mechanism.
+    // @Hidden: otherwise springdoc copies this 200 body onto every operation in the OpenAPI document.
+    @Hidden
     @ExceptionHandler(DuplicateEventException.class)
     @ResponseStatus(HttpStatus.OK)
     public PublishEventResponse handleDuplicateEvent(DuplicateEventException ex) {

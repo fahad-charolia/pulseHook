@@ -175,3 +175,15 @@ resilience4j:
           - org.springframework.web.client.ResourceAccessException
         ignore-exceptions:
           - org.springframework.web.client.HttpClientErrorException
+
+# API documentation (OpenAPI 3). The spec is served at /v3/api-docs and an interactive page at /swagger-ui.html.
+# Both are public (no API key) and only describe the API. To switch them off, for example on an internet-facing
+# deployment, set SPRINGDOC_API_DOCS_ENABLED=false and SPRINGDOC_SWAGGER_UI_ENABLED=false.
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+    tags-sorter: alpha
+    operations-sorter: method
+  default-produces-media-type: application/json

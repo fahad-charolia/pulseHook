@@ -1,5 +1,6 @@
 package com.github.fahad_charolia.pulseHook.endpoint.dto;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.github.fahad_charolia.pulseHook.endpoint.domain.WebhookEndpoint;
 import lombok.Builder;
@@ -13,6 +14,7 @@ import java.util.List;
 public class RegisterEndpointResponse {
 
     @JsonProperty("endpoint_id")
+    @Schema(example = "ep_20983901")
     private final String endpointId;
 
     @JsonProperty("url")
@@ -22,10 +24,12 @@ public class RegisterEndpointResponse {
     private final List<String> eventTypes;
 
     @JsonProperty("is_active")
+    @Schema(description = "Whether deliveries are sent to this endpoint")
     private final boolean isActive;
 
     // Shown ONCE on creation. Store it securely — it will never be shown again.
     @JsonProperty("signing_secret")
+    @Schema(description = "Secret used to sign every delivery (HMAC-SHA256). Shown ONLY in this response: store it now.", example = "whsec_...")
     private final String signingSecret;
 
     @JsonProperty("created_at")
