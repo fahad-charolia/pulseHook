@@ -109,6 +109,11 @@ curl -s -X POST localhost:8080/api/v1/events -H "Authorization: Bearer $API_KEY"
 Sending the same `idempotencyKey` again returns `200` with the original `event_id` and `"duplicate":true`; the event
 is not delivered twice. Keys are remembered per tenant.
 
+The full, machine-readable description is the OpenAPI spec: [`openapi.yaml`](openapi.yaml). A running instance
+serves it at `/v3/api-docs` and an interactive page (try requests from the browser) at `/swagger-ui.html`; both are
+public and describe the API only. To switch them off on an internet-facing deployment, set
+`SPRINGDOC_API_DOCS_ENABLED=false` and `SPRINGDOC_SWAGGER_UI_ENABLED=false`.
+
 | Route | Purpose |
 |---|---|
 | `POST /events` | publish an event (202 new, 200 duplicate, 429 rate limited) |
@@ -250,7 +255,7 @@ note:
 - Signing secrets are stored in plain text in the database; see [SECURITY.md](SECURITY.md) for this and other
   security notes.
 - There is no data-retention job yet: `webhook_events` and `delivery_attempts` grow until you prune them.
-- There is no OpenAPI document and no web UI. The surface is the REST API and Prometheus metrics.
+- There is no web UI. The surface is the REST API (described by `openapi.yaml`) and Prometheus metrics.
 - Circuit-breaker state is shared across instances through Redis, but each instance keeps its own sliding window.
 - Throughput beyond the numbers above, behaviour over days, and multi-node scaling have not been measured.
 

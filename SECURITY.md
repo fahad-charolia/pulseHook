@@ -29,6 +29,8 @@ deploying it:
   `/actuator` routes at your gateway or change that setting for public deployments.
 - **The Docker Compose files are for local use.** They publish the PostgreSQL, Redis and Kafka ports and use
   development defaults. Remove the published ports and set strong passwords before using them anywhere shared.
+- **The API documentation is public.** `/v3/api-docs` and `/swagger-ui.html` need no API key. They describe the API only,
+  but you can switch them off with `SPRINGDOC_API_DOCS_ENABLED=false` and `SPRINGDOC_SWAGGER_UI_ENABLED=false`.
 - **Set a long, random `PULSEHOOK_ADMIN_TOKEN`.** It guards the tenant administration routes.
 - API keys are stored hashed (bcrypt); a rotated or revoked key stays valid on other instances for up to the
   verification cache lifetime (`pulsehook.auth.cache-ttl`, 60 s by default).

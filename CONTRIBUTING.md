@@ -22,6 +22,9 @@ To run the whole system locally, follow the Quick start in the [README](README.m
   needs a test; a bug fix needs a test that fails without the fix. Run `./mvnw verify` before opening a pull request.
 - **Schema changes** are Liquibase changeSets only, added to `liquibase/changelog/migrations/migration-changelog.xml`.
   Never edit the frozen baseline in `initial-schema/`. Hibernate only validates the schema.
+- **API documentation:** the OpenAPI spec is generated from the controllers and DTOs (springdoc). When you change a route
+  or a request/response shape, update its `@Operation` / `@Schema` annotations and refresh the committed spec:
+  `./mvnw verify -Dit.test=OpenApiIT -Dopenapi.out=openapi.yaml`.
 - **Configuration** lives in the typed `config/PulseHookProperties` class (prefix `pulsehook.*`, defaults in
   `application.yaml`). Add new settings there instead of scattering `@Value` annotations.
 - **Kafka clients** come from `spring.kafka.*` auto-configuration; do not build producer or consumer maps by hand.
