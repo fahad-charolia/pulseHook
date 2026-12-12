@@ -15,7 +15,7 @@ more instances need no extra configuration.
 ---
 
 ## Contents
-- [How it works](#how-it-works)
+- [How it works](#how-it-works) (and [ARCHITECTURE.md](ARCHITECTURE.md))
 - [Quick start](#quick-start)
 - [Using the API](#using-the-api)
 - [Verifying signatures (for receivers)](#verifying-signatures-for-receivers)
@@ -32,13 +32,19 @@ more instances need no extra configuration.
 
 ## How it works
 
-```
- your app ──POST /api/v1/events──▶ PulseHook API ──one DB transaction──▶ PostgreSQL
-                                                    (event + outbox row)      │
-                                                                              ▼
-                                   customer endpoints ◀── delivery workers ◀── Kafka ◀── outbox relay
-                                                              │
-                                              failure ──▶ retry with backoff ──▶ dead-letter queue
+```mermaid
+flowchart LR
+    app([Your application]) -->|"POST /events"| api["API<br/>auth · rate limit · idempotency"]
+    api -->|"event + outbox row<br/>(one transaction)"| pg[("PostgreSQL<br/>system of record")]
+    pg -->|"outbox rows"| relay["Outbox relay"]
+    relay -->|publish| kafka[["Kafka<br/>webhook-events"]]
+    kafka --> worker["Delivery workers"]
+    worker -->|"signed POST"| cust([Customer endpoints])
+    worker -->|"attempts and status"| pg
+    worker -.->|"dead letters"| dlq[["Kafka<br/>webhook-events.DLQ"]]
+    jobs["Retry and recovery jobs"] -->|"due retries:<br/>new outbox rows"| pg
+    api <-->|"rate limit,<br/>idempotency"| redis[("Redis<br/>shared fast state")]
+    worker <-->|"circuit breaker<br/>state"| redis
 ```
 
 1. **Ingest.** The API authenticates the tenant (API key), applies the rate limit, de-duplicates by idempotency key,
@@ -51,6 +57,51 @@ more instances need no extra configuration.
    failures (4xx other than 408/425/429) and exhausted retries go to the dead-letter queue.
 5. **Protect.** Each endpoint has a circuit breaker (state shared across instances), and customer URLs are checked
    against SSRF (private and loopback addresses are blocked by default; redirects are never followed).
+
+An event moves through these states:
+
+```mermaid
+stateDiagram-v2
+    direction LR
+    [*] --> PENDING: accepted
+    PENDING --> DELIVERED: all endpoints 2xx
+    PENDING --> FAILED: retry scheduled
+    PENDING --> DEAD_LETTERED: gave up
+    FAILED --> PENDING: retry due or manual retry
+    DEAD_LETTERED --> PENDING: manual retry
+    DELIVERED --> [*]
+```
+
+For the reasoning behind these choices, the failure behaviour and the trade-offs, read [ARCHITECTURE.md](ARCHITECTURE.md).
+
+### See it work
+
+A real run against a local stack (keys shortened). The same requests are explained step by step in
+[Using the API](#using-the-api).
+
+```text
+# 1. create a tenant (admin)
+201 {"tenant_id": "tn_59616195366215680", "name": "acme", "tier": "PRO", "api_key": "pk_live_UPJjn1w3m..."}
+
+# 2. register an endpoint
+201 {"endpoint_id": "ep_59616196158939136", "url": "http://host.docker.internal:9000/ok",
+     "event_types": ["payment.succeeded"], "signing_secret": "whsec_geBIP..."}
+
+# 3. send an event
+202 {"event_id": "evt_59616196360265728", "status": "PENDING"}
+
+# 4. send it again with the same idempotencyKey: not delivered twice
+200 {"event_id": "evt_59616196360265728", "status": "PENDING", "duplicate": true}
+
+# 5. a moment later
+200 {"event_id": "evt_59616196360265728", "event_type": "payment.succeeded", "status": "DELIVERED", "total_attempts": 1}
+
+# 6. delivery history
+200 [{"attempt_number": 1, "status": "SUCCESS", "http_status_code": 200, "response_time_ms": 121}]
+
+# the receiver saw exactly one request
+{"total": 1, "unique": 1, "duplicates": 0}
+```
 
 ---
 
