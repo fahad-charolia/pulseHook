@@ -49,7 +49,7 @@ public class TenantAdminController {
     @ApiResponse(responseCode = "404", description = "No such tenant", content = @Content(schema = @Schema(implementation = GlobalExceptionHandler.ErrorResponse.class)))
     @ApiResponse(responseCode = "200", description = "OK", content = @Content(schema = @Schema(implementation = TenantResponse.class)))
     @GetMapping("/{tenantId}")
-    public TenantResponse getTenant(@Parameter(description = "Tenant id", example = "tn_20983001") @PathVariable String tenantId) {
+    public TenantResponse getTenant(@Parameter(description = "Tenant id", example = "tn_59616195366215680") @PathVariable String tenantId) {
         return onboardingService.getTenant(tenantId);
     }
 
@@ -58,7 +58,7 @@ public class TenantAdminController {
     @ApiResponse(responseCode = "200", description = "New API key (shown once)", content = @Content(schema = @Schema(implementation = CreateTenantResponse.class)))
     @PostMapping("/{tenantId}/api-key/rotate")
     public CreateTenantResponse rotateApiKey(
-            @Parameter(description = "Tenant id", example = "tn_20983001") @PathVariable String tenantId,
+            @Parameter(description = "Tenant id", example = "tn_59616195366215680") @PathVariable String tenantId,
             @Parameter(description = "Key environment: `live` or `test`") @RequestParam(defaultValue = "test")
             @Pattern(
                     regexp = "^(live|test)$",

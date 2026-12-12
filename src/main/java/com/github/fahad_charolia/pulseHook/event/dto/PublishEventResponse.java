@@ -13,7 +13,7 @@ import java.time.OffsetDateTime;
 public class PublishEventResponse {
 
     @JsonProperty("event_id")
-    @Schema(description = "Id of the event (the original one for a duplicate)", example = "evt_20983815")
+    @Schema(description = "Id of the event (the original one for a duplicate)", example = "evt_59616196360265728")
     private final String eventId;
 
     @JsonProperty("status")

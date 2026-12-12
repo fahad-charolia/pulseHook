@@ -47,7 +47,7 @@ public class DeliveryLogController {
     @ApiResponse(responseCode = "404", description = "No such event for this tenant", content = @Content(schema = @Schema(implementation = GlobalExceptionHandler.ErrorResponse.class)))
     @ApiResponse(responseCode = "200", description = "OK", content = @Content(array = @ArraySchema(schema = @Schema(implementation = DeliveryAttemptResponse.class))))
     @GetMapping("/events/{eventId}/attempts")
-    public List<DeliveryAttemptResponse> getAttempts(@Parameter(description = "Event id", example = "evt_20983815") @PathVariable String eventId){
+    public List<DeliveryAttemptResponse> getAttempts(@Parameter(description = "Event id", example = "evt_59616196360265728") @PathVariable String eventId){
         assertEventBelongsToTenant(eventId);
         return attemptService.getAttempts(eventId)
                 .stream()
@@ -60,7 +60,7 @@ public class DeliveryLogController {
     @ApiResponse(responseCode = "404", description = "No such endpoint for this tenant", content = @Content(schema = @Schema(implementation = GlobalExceptionHandler.ErrorResponse.class)))
     @ApiResponse(responseCode = "200", description = "OK", content = @Content(schema = @Schema(implementation = CircuitBreakerStatusResponse.class)))
     @GetMapping("/endpoints/{endpointId}/circuit")
-    public CircuitBreakerStatusResponse getCircuitState(@Parameter(description = "Endpoint id", example = "ep_20983901") @PathVariable String endpointId) {
+    public CircuitBreakerStatusResponse getCircuitState(@Parameter(description = "Endpoint id", example = "ep_59616196158939136") @PathVariable String endpointId) {
         assertEndpointBelongsToTenant(endpointId);
         String state = circuitBreakerManager.getState(endpointId);
         return new CircuitBreakerStatusResponse(endpointId, state);
@@ -72,7 +72,7 @@ public class DeliveryLogController {
     @ApiResponse(responseCode = "404", description = "No such endpoint for this tenant", content = @Content(schema = @Schema(implementation = GlobalExceptionHandler.ErrorResponse.class)))
     @PostMapping("/endpoints/{endpointId}/circuit/reset")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void resetCircuit(@Parameter(description = "Endpoint id", example = "ep_20983901") @PathVariable String endpointId) {
+    public void resetCircuit(@Parameter(description = "Endpoint id", example = "ep_59616196158939136") @PathVariable String endpointId) {
         assertEndpointBelongsToTenant(endpointId);
         circuitBreakerManager.reset(endpointId);
     }

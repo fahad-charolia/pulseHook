@@ -14,7 +14,7 @@ import java.util.List;
 public class RegisterEndpointResponse {
 
     @JsonProperty("endpoint_id")
-    @Schema(example = "ep_20983901")
+    @Schema(example = "ep_59616196158939136")
     private final String endpointId;
 
     @JsonProperty("url")

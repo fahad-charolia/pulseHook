@@ -14,7 +14,7 @@ import java.time.OffsetDateTime;
 public class TenantResponse {
 
     @JsonProperty("tenant_id")
-    @Schema(example = "tn_20983001")
+    @Schema(example = "tn_59616195366215680")
     private String tenantId;
 
     @JsonProperty("name")

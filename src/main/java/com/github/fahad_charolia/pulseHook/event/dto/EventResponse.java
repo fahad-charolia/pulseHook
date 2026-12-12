@@ -17,7 +17,7 @@ import java.util.List;
 public class EventResponse {
 
     @JsonProperty("event_id")
-    @Schema(example = "evt_20983815")
+    @Schema(example = "evt_59616196360265728")
     private String eventId;
 
     @JsonProperty("event_type")

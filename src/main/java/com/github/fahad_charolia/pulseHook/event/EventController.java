@@ -75,7 +75,7 @@ public class EventController {
     @ApiResponse(responseCode = "404", description = "No such event for this tenant", content = @Content(schema = @Schema(implementation = GlobalExceptionHandler.ErrorResponse.class)))
     @ApiResponse(responseCode = "200", description = "OK", content = @Content(schema = @Schema(implementation = EventResponse.class)))
     @GetMapping("/{eventId}")
-    public ResponseEntity<EventResponse> getEvent(@Parameter(description = "Event id returned when it was published", example = "evt_20983815") @PathVariable String eventId) {
+    public ResponseEntity<EventResponse> getEvent(@Parameter(description = "Event id returned when it was published", example = "evt_59616196360265728") @PathVariable String eventId) {
         Tenant tenant = TenantContext.getCurrentTenant();
         EventResponse resp = EventResponse.from(eventService.getEventById(tenant, eventId));
         return ResponseEntity.ok(resp);

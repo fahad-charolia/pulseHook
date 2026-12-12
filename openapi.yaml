@@ -45,14 +45,14 @@ paths:
               $ref: "#/components/schemas/CreateTenantRequest"
         required: true
       responses:
-        "400":
-          description: Bad Request
+        "503":
+          description: Service Unavailable
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
-        "503":
-          description: Service Unavailable
+        "400":
+          description: Bad Request
           content:
             application/json:
               schema:
@@ -92,7 +92,7 @@ paths:
         required: true
         schema:
           type: string
-        example: tn_20983001
+        example: tn_59616195366215680
       - name: environment
         in: query
         description: "Key environment: `live` or `test`"
@@ -102,14 +102,14 @@ paths:
           default: test
           pattern: ^(live|test)$
       responses:
-        "400":
-          description: Bad Request
+        "503":
+          description: Service Unavailable
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
-        "503":
-          description: Service Unavailable
+        "400":
+          description: Bad Request
           content:
             application/json:
               schema:
@@ -157,14 +157,14 @@ paths:
               $ref: "#/components/schemas/PublishEventRequest"
         required: true
       responses:
-        "400":
-          description: Bad Request
+        "503":
+          description: Service Unavailable
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
-        "503":
-          description: Service Unavailable
+        "400":
+          description: Bad Request
           content:
             application/json:
               schema:
@@ -217,16 +217,16 @@ paths:
         required: true
         schema:
           type: string
-        example: evt_20983815
+        example: evt_59616196360265728
       responses:
-        "400":
-          description: Bad Request
+        "503":
+          description: Service Unavailable
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
-        "503":
-          description: Service Unavailable
+        "400":
+          description: Bad Request
           content:
             application/json:
               schema:
@@ -266,14 +266,14 @@ paths:
         returned.
       operationId: getEndpoints
       responses:
-        "400":
-          description: Bad Request
+        "503":
+          description: Service Unavailable
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
-        "503":
-          description: Service Unavailable
+        "400":
+          description: Bad Request
           content:
             application/json:
               schema:
@@ -316,14 +316,14 @@ paths:
               $ref: "#/components/schemas/RegisterEndpointRequest"
         required: true
       responses:
-        "400":
-          description: "Invalid request, or the URL is not allowed"
+        "503":
+          description: Service Unavailable
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
-        "503":
-          description: Service Unavailable
+        "400":
+          description: "Invalid request, or the URL is not allowed"
           content:
             application/json:
               schema:
@@ -362,16 +362,16 @@ paths:
         required: true
         schema:
           type: string
-        example: ep_20983901
+        example: ep_59616196158939136
       responses:
-        "400":
-          description: Bad Request
+        "503":
+          description: Service Unavailable
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
-        "503":
-          description: Service Unavailable
+        "400":
+          description: Bad Request
           content:
             application/json:
               schema:
@@ -413,16 +413,16 @@ paths:
         required: true
         schema:
           type: string
-        example: tn_20983001
+        example: tn_59616195366215680
       responses:
-        "400":
-          description: Bad Request
+        "503":
+          description: Service Unavailable
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
-        "503":
-          description: Service Unavailable
+        "400":
+          description: Bad Request
           content:
             application/json:
               schema:
@@ -468,16 +468,16 @@ paths:
         required: true
         schema:
           type: string
-        example: evt_20983815
+        example: evt_59616196360265728
       responses:
-        "400":
-          description: Bad Request
+        "503":
+          description: Service Unavailable
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
-        "503":
-          description: Service Unavailable
+        "400":
+          description: Bad Request
           content:
             application/json:
               schema:
@@ -523,16 +523,16 @@ paths:
         required: true
         schema:
           type: string
-        example: evt_20983815
+        example: evt_59616196360265728
       responses:
-        "400":
-          description: Bad Request
+        "503":
+          description: Service Unavailable
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
-        "503":
-          description: Service Unavailable
+        "400":
+          description: Bad Request
           content:
             application/json:
               schema:
@@ -580,16 +580,16 @@ paths:
         required: true
         schema:
           type: string
-        example: ep_20983901
+        example: ep_59616196158939136
       responses:
-        "400":
-          description: Bad Request
+        "503":
+          description: Service Unavailable
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
-        "503":
-          description: Service Unavailable
+        "400":
+          description: Bad Request
           content:
             application/json:
               schema:
@@ -646,14 +646,14 @@ paths:
           format: int32
           default: 20
       responses:
-        "400":
-          description: Bad Request
+        "503":
+          description: Service Unavailable
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
-        "503":
-          description: Service Unavailable
+        "400":
+          description: Bad Request
           content:
             application/json:
               schema:
@@ -693,16 +693,16 @@ paths:
         required: true
         schema:
           type: string
-        example: ep_20983901
+        example: ep_59616196158939136
       responses:
-        "400":
-          description: Bad Request
+        "503":
+          description: Service Unavailable
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
-        "503":
-          description: Service Unavailable
+        "400":
+          description: Bad Request
           content:
             application/json:
               schema:
@@ -775,7 +775,7 @@ components:
       properties:
         tenant_id:
           type: string
-          example: tn_20983001
+          example: tn_59616195366215680
         name:
           type: string
         tier:
@@ -823,7 +823,7 @@ components:
         event_id:
           type: string
           description: Id of the event (the original one for a duplicate)
-          example: evt_20983815
+          example: evt_59616196360265728
         status:
           type: string
           description: Current status of the event
@@ -909,7 +909,7 @@ components:
           type: boolean
         endpoint_id:
           type: string
-          example: ep_20983901
+          example: ep_59616196158939136
         url:
           type: string
         event_types:
@@ -932,7 +932,7 @@ components:
       properties:
         tenant_id:
           type: string
-          example: tn_20983001
+          example: tn_59616195366215680
         name:
           type: string
         tier:
@@ -993,7 +993,7 @@ components:
       properties:
         event_id:
           type: string
-          example: evt_20983815
+          example: evt_59616196360265728
         event_type:
           type: string
           example: payment.succeeded
@@ -1025,7 +1025,7 @@ components:
           type: boolean
         endpoint_id:
           type: string
-          example: ep_20983901
+          example: ep_59616196158939136
         url:
           type: string
         event_types:

@@ -74,7 +74,7 @@ public class EndpointController {
     @ApiResponse(responseCode = "404", description = "No such endpoint for this tenant", content = @Content(schema = @Schema(implementation = GlobalExceptionHandler.ErrorResponse.class)))
     @DeleteMapping("/{endpointId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void deactivateEndpoint(@Parameter(description = "Endpoint id", example = "ep_20983901") @PathVariable String endpointId){
+    public void deactivateEndpoint(@Parameter(description = "Endpoint id", example = "ep_59616196158939136") @PathVariable String endpointId){
         Tenant tenant = TenantContext.getCurrentTenant();
         endpointService.deactivateEndpoint(tenant, endpointId);
     }

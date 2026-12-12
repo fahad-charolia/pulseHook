@@ -34,7 +34,7 @@ class ManualRetryController {
     @ApiResponse(responseCode = "202", description = "Retry queued", content = @Content(schema = @Schema(implementation = ManualRetryResponse.class)))
     @ApiResponse(responseCode = "404", description = "No such event for this tenant", content = @Content(schema = @Schema(implementation = GlobalExceptionHandler.ErrorResponse.class)))
     @PostMapping("/events/{eventId}/retry")
-    public ResponseEntity<ManualRetryResponse> retry(@Parameter(description = "Event id", example = "evt_20983815") @PathVariable String eventId) {
+    public ResponseEntity<ManualRetryResponse> retry(@Parameter(description = "Event id", example = "evt_59616196360265728") @PathVariable String eventId) {
         Tenant tenant = TenantContext.getCurrentTenant();
         return ResponseEntity.accepted()
                 .body(retryService.retry(eventId, tenant));
